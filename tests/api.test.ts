@@ -27,6 +27,13 @@ import type {
 
 function createController(): RuntimeController {
   return {
+    getBuildCache: vi.fn(async (instance) => ({
+      instance,
+      builder: "default" as const,
+      records: [],
+      totalBytes: 0,
+      reclaimableBytes: 0,
+    })),
     getBuildHistory: vi.fn(async (query) => ({
       instance: "overseer",
       builder: "default" as const,
@@ -1713,6 +1720,20 @@ describe("API boundary", () => {
 });
 
 describe("build history API", () => {
+  it("requires the engine and forwards a read-only cache request", async () => {
+    const controller = createController();
+    const app = createApi(controller);
+    expect((await app.request("/build-cache", { headers: localHeaders })).status).toBe(400);
+    expect(controller.getBuildCache).not.toHaveBeenCalled();
+    const response = await app.request("/build-cache?instance=overseer", { headers: localHeaders });
+    expect(response.status).toBe(200);
+    expect(controller.getBuildCache).toHaveBeenCalledWith("overseer");
+    await expect(response.json()).resolves.toMatchObject({
+      builder: "default",
+      records: [],
+      totalBytes: 0,
+    });
+  });
   it("reads analysis independently and preserves partial-result metadata", async () => {
     const controller = createController();
     const operations = new OperationQueue();

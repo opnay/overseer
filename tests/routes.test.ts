@@ -16,7 +16,8 @@ import {
 describe("application routes", () => {
   it("uses navigation categories as collection page eyebrows", () => {
     expect(Object.fromEntries(APP_ROUTES.map(({ eyebrow, path }) => [path, eyebrow]))).toEqual({
-      "/builds": "도커",
+      "/builds": "빌드",
+      "/build-cache": "빌드",
       "/compose": "도커",
       "/containers": "도커",
       "/docker-plugins": "CLI",

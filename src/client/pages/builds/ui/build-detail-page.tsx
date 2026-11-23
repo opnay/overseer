@@ -1,3 +1,5 @@
+import { Item } from "@opnay/city-ds-react/item";
+import { DataList } from "@opnay/city-ds-react/data-list";
 import { Alert } from "@opnay/city-ds-react/alert";
 import { Badge } from "@opnay/city-ds-react/badge";
 import { Button } from "@opnay/city-ds-react/button";
@@ -39,24 +41,21 @@ const sectionPresentation: Record<BuildDetailSection, { description: string; lab
     label: "단계·분석",
   },
   inputs: {
-    description: "빌드에 사용된 입력, 재료와 첨부물 메타데이터를 확인합니다.",
-    label: "입력",
+    description: "빌드 설정과 사용한 소스·이미지, 결과 메타데이터를 확인합니다.",
+    label: "빌드 메타데이터",
   },
   logs: {
     description: "BuildKit 기록에서 제공한 빌드 출력을 확인합니다.",
     label: "로그",
   },
+  related: { label: "이전 빌드", description: "같은 조건으로 실행한 이전 빌드를 확인합니다." },
   overview: {
     description: "빌드 결과, 시각과 단계 요약을 확인합니다.",
     label: "개요",
   },
-  related: {
-    description: "기록된 입력이 비슷한 이전 빌드를 확인합니다.",
-    label: "이전 빌드",
-  },
 };
 
-const sectionOrder: BuildDetailSection[] = ["overview", "analysis", "related", "logs", "inputs"];
+const sectionOrder: BuildDetailSection[] = ["overview", "analysis", "logs", "inputs", "related"];
 const detailNavigation = [
   {
     items: sectionOrder.map((value) => ({ label: sectionPresentation[value].label, value })),
@@ -66,10 +65,10 @@ const detailNavigation = [
 
 function Definition({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
+    <DataList.Item>
+      <DataList.Label>{label}</DataList.Label>
+      <DataList.Value>{value}</DataList.Value>
+    </DataList.Item>
   );
 }
 
@@ -327,17 +326,19 @@ export function BuildDetailPage({
     detail?.build.status === "running" || visibleLogsState?.error?.code === "build_running";
 
   return (
-    <article className="overseer-detail-page">
-      <Button
-        className="overseer-build-back"
-        nativeButton={false}
-        render={<Link to={buildsListPath(searchParams)} />}
-        size="sm"
-        variant="outline"
-      >
-        <ArrowLeft aria-hidden="true" size={14} />
-        빌드 목록
-      </Button>
+    <article className="overseer-detail-page" aria-label={`빌드 ${id}`}>
+      {section !== "analysis" ? (
+        <Button
+          className="overseer-build-back"
+          nativeButton={false}
+          render={<Link to={buildsListPath(searchParams)} />}
+          size="sm"
+          variant="outline"
+        >
+          <ArrowLeft aria-hidden="true" size={14} />
+          빌드 목록
+        </Button>
+      ) : null}
 
       {!instance ? (
         <Alert.Root tone="destructive">
@@ -371,6 +372,7 @@ export function BuildDetailPage({
           ) : null}
           <SectionedWorkspace<BuildDetailSection>
             category="빌드"
+            hideHeader
             description={presentation.description}
             getSectionHref={getSectionHref}
             groups={detailNavigation}
@@ -381,33 +383,26 @@ export function BuildDetailPage({
           >
             {section === "overview" ? (
               <>
-                <section aria-label="빌드 개요" className="overseer-detail-summary">
-                  <div>
-                    <span>상태</span>
-                    <strong>
-                      <BuildStatusBadge status={detail.build.status} />
-                    </strong>
-                  </div>
-                  <div>
-                    <span>시작 시각</span>
-                    <strong>
-                      <time dateTime={detail.build.startedAt}>
-                        {formatDateTime(detail.build.startedAt)}
-                      </time>
-                    </strong>
-                  </div>
-                  <div>
-                    <span>소요 시간</span>
-                    <strong>{formatBuildDuration(detail.build)}</strong>
-                  </div>
-                </section>
                 <section className="overseer-detail-section">
                   <header>
                     <div>
                       <h3 className="city-text-subsection-title">빌드 정보</h3>
                     </div>
                   </header>
-                  <dl className="overseer-detail-definitions overseer-detail-definitions--wide">
+                  <DataList.Root orientation="horizontal" density="compact" dividers>
+                    <Definition
+                      label="상태"
+                      value={<BuildStatusBadge status={detail.build.status} />}
+                    />
+                    <Definition
+                      label="시작 시각"
+                      value={
+                        <time dateTime={detail.build.startedAt}>
+                          {formatDateTime(detail.build.startedAt)}
+                        </time>
+                      }
+                    />
+                    <Definition label="소요 시간" value={formatBuildDuration(detail.build)} />
                     <Definition label="이름" value={detail.build.name || detail.build.id} />
                     <Definition
                       label="완료 시각"
@@ -439,7 +434,7 @@ export function BuildDetailPage({
                           : "—"
                       }
                     />
-                  </dl>
+                  </DataList.Root>
                 </section>
                 {detail.build.error || detail.build.status === "failed" ? (
                   <section className="overseer-detail-section">
@@ -466,19 +461,20 @@ export function BuildDetailPage({
                   </section>
                 ) : null}
               </>
-            ) : section === "analysis" ? (
-              <BuildAnalysisSection
-                onOpenLogs={() => setSection("logs")}
-                onRetry={retry}
-                state={visibleStepsState}
-              />
             ) : section === "related" ? (
               <RelatedBuildsSection
+                key={id}
                 buildId={id}
                 instance={instance}
                 onRetry={retry}
                 searchParams={searchParams}
                 state={visibleRelatedState}
+              />
+            ) : section === "analysis" ? (
+              <BuildAnalysisSection
+                onOpenLogs={() => setSection("logs")}
+                onRetry={retry}
+                state={visibleStepsState}
               />
             ) : section === "logs" ? (
               logUnsupported ? (
@@ -514,10 +510,10 @@ export function BuildDetailPage({
                 <section className="overseer-detail-section">
                   <header>
                     <div>
-                      <h3 className="city-text-subsection-title">빌드 입력</h3>
+                      <h3 className="city-text-subsection-title">빌드 설정</h3>
                     </div>
                   </header>
-                  <dl className="overseer-detail-definitions overseer-detail-definitions--wide">
+                  <DataList.Root orientation="horizontal" density="compact" dividers>
                     <Definition
                       label="컨텍스트"
                       value={detail.build.context ? <code>{detail.build.context}</code> : "—"}
@@ -544,73 +540,71 @@ export function BuildDetailPage({
                       label="Revision"
                       value={detail.build.revision ? <code>{detail.build.revision}</code> : "—"}
                     />
-                  </dl>
+                  </DataList.Root>
                 </section>
                 <section className="overseer-detail-section">
                   <header>
                     <div>
-                      <h3 className="city-text-subsection-title">재료</h3>
+                      <h3 className="city-text-subsection-title">사용한 소스·이미지</h3>
                     </div>
                   </header>
                   {detail.build.materials.length === 0 ? (
-                    <p className="overseer-detail-empty-copy">기록된 재료가 없습니다.</p>
+                    <p className="overseer-detail-empty-copy">기록된 소스나 이미지가 없습니다.</p>
                   ) : (
-                    <dl className="overseer-detail-definitions overseer-detail-definitions--wide">
+                    <Item.Group>
                       {detail.build.materials.map((material, index) => (
-                        <Definition
+                        <Item.Root
+                          appearance="band"
                           key={`${material.uri}-${material.digest ?? ""}-${index}`}
-                          label={`재료 ${index + 1}`}
-                          value={
-                            <>
-                              <code>{material.uri}</code>
-                              {material.digest ? (
-                                <div>
-                                  <span>Digest </span>
-                                  <code>{material.digest}</code>
-                                </div>
-                              ) : null}
-                            </>
-                          }
-                        />
+                        >
+                          <Item.Content>
+                            <Item.Title>
+                              <code className="break-all">
+                                {material.uri.replace(/^pkg:/i, "")}
+                              </code>
+                            </Item.Title>
+                            {material.digest && (
+                              <Item.Description>
+                                <code className="break-all">{material.digest}</code>
+                              </Item.Description>
+                            )}
+                          </Item.Content>
+                        </Item.Root>
                       ))}
-                    </dl>
+                    </Item.Group>
                   )}
                 </section>
                 <section className="overseer-detail-section">
                   <header>
                     <div>
-                      <h3 className="city-text-subsection-title">첨부물</h3>
+                      <h3 className="city-text-subsection-title">결과 메타데이터</h3>
                     </div>
                   </header>
                   {detail.build.outputs.length === 0 ? (
-                    <p className="overseer-detail-empty-copy">첨부물이 없습니다.</p>
+                    <p className="overseer-detail-empty-copy">기록된 결과 메타데이터가 없습니다.</p>
                   ) : (
-                    <dl className="overseer-detail-definitions overseer-detail-definitions--wide">
+                    <Item.Group>
                       {detail.build.outputs.map((attachment, index) => (
-                        <Definition
+                        <Item.Root
+                          appearance="band"
                           key={`${attachment.type}-${attachment.digest}-${attachment.platform ?? ""}-${index}`}
-                          label={`첨부물 ${index + 1}`}
-                          value={
-                            <>
-                              <div>
-                                <span>유형 </span>
-                                <code>{attachment.type}</code>
-                              </div>
-                              <div>
-                                <span>Digest </span>
-                                <code>{attachment.digest}</code>
-                              </div>
-                              {attachment.platform ? (
-                                <div>
-                                  <span>플랫폼 </span>
-                                  <code>{attachment.platform}</code>
-                                </div>
-                              ) : null}
-                            </>
-                          }
-                        />
+                        >
+                          <Item.Content>
+                            <Item.Title>
+                              <code className="break-all">{attachment.type}</code>
+                            </Item.Title>
+                            <Item.Description>
+                              <code className="break-all">{attachment.digest}</code>
+                            </Item.Description>
+                            {attachment.platform && (
+                              <Item.Description>
+                                <code>{attachment.platform}</code>
+                              </Item.Description>
+                            )}
+                          </Item.Content>
+                        </Item.Root>
                       ))}
-                    </dl>
+                    </Item.Group>
                   )}
                 </section>
               </div>

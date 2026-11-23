@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import type {
   BuildStepsResponse,
   RelatedBuildsResponse,
 } from "../src/shared/builds.ts";
+import { RelatedBuildsSection } from "../src/client/pages/builds/ui/related-builds-section.tsx";
 import { BuildsWorkspace } from "../src/client/pages/builds/index.ts";
 
 const INSTANCE = "engine-a";
@@ -161,7 +162,9 @@ describe("build analysis detail sections", () => {
     const fetchMock = installFetch((url) => {
       if (url.pathname === "/api/builds/build-a") return jsonResponse(buildDetail("build-a"));
       if (url.pathname === "/api/builds/build-a/steps") {
-        return jsonResponse(stepsResponse("build-a", [cached, failed]));
+        return jsonResponse(
+          stepsResponse("build-a", [cached, failed, step("zero-step", { durationMs: 0 })]),
+        );
       }
       throw new Error(`unexpected request: ${url.pathname}`);
     });
@@ -171,7 +174,7 @@ describe("build analysis detail sections", () => {
     expect(requestUrls(fetchMock).some((url) => url.pathname.endsWith("/steps"))).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "실패 단계 확인" }));
-    expect(await screen.findByRole("heading", { name: "실패한 단계 1개" })).toBeInTheDocument();
+    expect(await screen.findByText("실패 1개")).toBeInTheDocument();
     const stepRequest = await waitFor(() => {
       const request = requestUrls(fetchMock).find((url) => url.pathname.endsWith("/steps"));
       expect(request).toBeDefined();
@@ -179,27 +182,59 @@ describe("build analysis detail sections", () => {
     });
     expect(stepRequest.searchParams.get("instance")).toBe(INSTANCE);
 
-    await user.click(screen.getByRole("button", { name: "failed-step 보기" }));
+    await user.click(screen.getByRole("button", { name: "실패 단계로 이동" }));
     expect(await screen.findByText("compiler returned exit 1")).toBeInTheDocument();
     expect(
       screen.getByLabelText("failed-step 단계 출력").querySelector("pre code")?.textContent,
     ).toBe("line one\nline two");
     expect(screen.getByText("표시 길이 제한으로 출력의 일부만 보여줍니다.")).toBeInTheDocument();
+    const failedTrigger = screen.getByRole("button", { name: "failed-step 출력 접기" });
+    expect(failedTrigger).toContainElement(screen.getByText("failed-step"));
+    await user.click(screen.getByText("failed-step"));
+    expect(screen.queryByLabelText("failed-step 단계 출력")).not.toBeInTheDocument();
+    failedTrigger.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByLabelText("failed-step 단계 출력")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "실패 단계로 이동" }));
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
+    const cachedItem = within(screen.getByRole("listitem", { name: "cached-step" }));
+    expect(cachedItem.getByRole("img", { name: "캐시 성공" }).style.color).toBe(
+      "var(--city-color-muted-foreground)",
+    );
+    expect(cachedItem.queryByText("캐시")).not.toBeInTheDocument();
+    const zeroItem = within(screen.getByRole("listitem", { name: "zero-step" }));
+    expect(zeroItem.getByRole("img", { name: "성공" }).style.color).toBe(
+      "var(--city-color-success)",
+    );
+    expect(zeroItem.queryByText("성공")).not.toBeInTheDocument();
+    expect(zeroItem.queryByText("0초")).not.toBeInTheDocument();
+    expect(zeroItem.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("이 단계의 출력이 없습니다.")).not.toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: "cached-step" })).toHaveTextContent("350ms");
+    expect(screen.getByRole("listitem", { name: "failed-step" })).toHaveTextContent("—");
+    expect(screen.getByRole("listitem", { name: "failed-step" })).toHaveFocus();
+    await user.click(screen.getByRole("combobox", { name: "그래프 방향" }));
+    await user.click(await screen.findByRole("option", { name: "의존 역순" }));
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .filter((item) => item.id.startsWith("build-step-"))
+        .map((item) => item.id),
+    ).toEqual(["build-step-zero-step", "build-step-failed-step", "build-step-cached-step"]);
+    await user.click(screen.getByRole("radio", { name: "소요 시간" }));
+    expect(screen.getByRole("radio", { name: "소요 시간" })).toBeChecked();
+    expect(screen.queryByRole("combobox", { name: "그래프 방향" })).not.toBeInTheDocument();
     expect(
       screen.getByRole("meter", { name: "cached-step 단계 상대 소요 시간" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /cached-step/ })).toHaveTextContent("350ms");
-
-    const failedRow = screen.getAllByRole("row", { name: /failed-step/ })[0];
-    expect(failedRow).toHaveTextContent("—");
-    expect(
-      screen.getByText(/캐시 단계 수는 절약된 시간으로 환산하지 않습니다/),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("combobox", { name: "단계 필터" }));
     await user.click(await screen.findByRole("option", { name: "캐시 단계" }));
-    expect(screen.getByRole("row", { name: /cached-step/ })).toBeInTheDocument();
-    expect(screen.queryByRole("row", { name: /failed-step/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("listitem", { name: /cached-step/ })).toBeInTheDocument();
+    expect(screen.queryByRole("listitem", { name: /failed-step/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "의존 그래프" }));
+    expect(screen.getByRole("combobox", { name: "그래프 방향" })).toHaveTextContent("의존 역순");
+    expect(screen.queryByRole("meter")).not.toBeInTheDocument();
   });
 
   it("shows prior builds and preserves instance plus list filters in their links", async () => {
@@ -235,18 +270,27 @@ describe("build analysis detail sections", () => {
 
     render(
       testApp(
-        "/builds/build-a?instance=engine-a&filter%5Bname%5D=release&filter%5Bstatus%5D=failed&page=3&section=related",
+        "/builds/build-a?instance=engine-a&filter%5Bname%5D=release&filter%5Bstatus%5D=failed&page=3",
       ),
     );
 
-    expect(await screen.findByRole("link", { name: "previous release" })).toBeInTheDocument();
-    expect(screen.getByText(/후보 5개 중 3개를 확인했습니다/)).toBeInTheDocument();
-    expect(screen.getByText(/조회 한도로 일부 후보를 건너뛰었습니다/)).toBeInTheDocument();
+    const previousBuilds = await screen.findByRole("link", { name: "이전 빌드" });
+    expect(requestUrls(fetchMock).some((url) => url.pathname.endsWith("/related"))).toBe(false);
+    await user.click(previousBuilds);
+    expect(screen.getByTestId("location")).toHaveTextContent("section=related");
+    const previousRow = (await screen.findByText("previous release")).closest("tr")!;
+    const runLink = within(previousRow).getByRole("link");
+    expect(runLink.querySelector("time")).toHaveAttribute("datetime", "2026-11-10T00:00:00.000Z");
+    expect(screen.getByText(/이전 기록 5개 중 최근 3개를 비교한 결과/)).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "이전 빌드" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "일부 후보만 확인했습니다." }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("4개")).toBeInTheDocument();
     const relatedRequest = requestUrls(fetchMock).find((url) => url.pathname.endsWith("/related"));
     expect(relatedRequest?.searchParams.get("instance")).toBe(INSTANCE);
 
-    await user.click(screen.getByRole("link", { name: "previous release" }));
+    await user.click(runLink);
     await waitFor(() => {
       const location = new URL(
         screen.getByTestId("location").textContent ?? "",
@@ -334,7 +378,7 @@ describe("build analysis detail sections", () => {
     await user.click(screen.getByRole("button", { name: "test-route-second" }));
     await screen.findByText("second");
     await user.click(screen.getByRole("link", { name: "단계·분석" }));
-    expect(await screen.findByRole("row", { name: /current-step/ })).toBeInTheDocument();
+    expect(await screen.findByRole("listitem", { name: /current-step/ })).toBeInTheDocument();
 
     staleResponse.resolve(
       jsonResponse(stepsResponse("first", [step("stale-step", { log: "stale output" })])),
@@ -345,4 +389,39 @@ describe("build analysis detail sections", () => {
       screen.getByLabelText("current-step 단계 출력").querySelector("pre code"),
     ).toHaveTextContent("current output");
   });
+});
+
+it("paginates previous builds in groups of five", async () => {
+  const user = userEvent.setup();
+  const data: RelatedBuildsResponse = {
+    buildId: "current",
+    instance: INSTANCE,
+    candidateCount: 6,
+    scannedCount: 6,
+    failedCount: 0,
+    limited: false,
+    matchAvailable: true,
+    records: Array.from({ length: 6 }, (_, i) => ({
+      id: `old-${i}`,
+      name: `previous-${i}`,
+      status: "succeeded",
+      startedAt: "2026-11-10T00:00:00Z",
+    })),
+  };
+  render(
+    <MemoryRouter>
+      <RelatedBuildsSection
+        buildId="current"
+        instance={INSTANCE}
+        onRetry={() => {}}
+        searchParams={new URLSearchParams()}
+        state={{ key: "test", data, loading: false }}
+      />
+    </MemoryRouter>,
+  );
+  expect(screen.getByText("previous-0")).toBeInTheDocument();
+  expect(screen.queryByText("previous-5")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "다음 페이지" }));
+  expect(screen.getByText("previous-5")).toBeInTheDocument();
+  expect(screen.queryByText("previous-0")).not.toBeInTheDocument();
 });

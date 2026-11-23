@@ -20,6 +20,9 @@ function requireInstance(value: string | undefined): string {
 }
 
 export function registerBuildRoutes(app: Hono, controller: BuildController): void {
+  app.get("/build-cache", async (context) =>
+    context.json(await controller.getBuildCache(requireInstance(context.req.query("instance")))),
+  );
   app.get("/builds", async (context) => {
     const query = context.req.query();
     const allowed = new Set(["instance", "page", "pageSize", "filter[name]", "filter[status]"]);

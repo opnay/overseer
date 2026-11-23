@@ -1107,6 +1107,45 @@
     gap: var(--city-space-6);
   }
 
+  .overseer-table.overseer-cache-table {
+    width: 100%;
+  }
+
+  .overseer-cache-row {
+    cursor: pointer;
+  }
+
+  .overseer-cache-disclosure {
+    height: auto;
+    max-width: 100%;
+    min-height: var(--city-control-sm);
+    justify-content: flex-start;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .overseer-cache-row > td:first-child {
+    min-width: 14rem;
+  }
+
+  .overseer-cache-disclosure[aria-expanded="false"] > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .overseer-cache-disclosure svg {
+    flex-shrink: 0;
+  }
+
+  .overseer-cache-table td.overseer-cache-details {
+    white-space: normal;
+    padding-block: var(--city-space-3);
+    background: var(--city-color-muted);
+  }
+
   .overseer-build-back {
     justify-self: start;
   }
@@ -1116,43 +1155,122 @@
     gap: var(--city-space-3);
   }
 
-  .overseer-detail-section > header > .overseer-build-step-controls {
+  .overseer-build-step-toolbar,
+  .overseer-build-step-controls,
+  .overseer-build-step-failures,
+  .overseer-build-step-metadata {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--city-space-2);
-    margin-top: var(--city-space-3);
   }
-
-  .overseer-build-step-controls > * {
-    width: auto;
-    min-width: 10rem;
+  .overseer-build-step-toolbar {
+    justify-content: space-between;
   }
-
-  .overseer-table.overseer-build-steps-table {
+  .overseer-build-step-controls > [role="combobox"] {
+    width: 10rem;
+    min-width: 0;
+  }
+  .overseer-build-stage-legend,
+  .overseer-build-stage-legend > button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--city-space-2);
+    font-size: var(--city-font-size-xs);
+    color: var(--city-color-muted-foreground);
+  }
+  .overseer-build-stage-legend {
+    gap: var(--city-space-4);
+  }
+  .overseer-build-graph {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .overseer-build-graph > [data-city-timeline-item] {
+    min-width: calc(var(--build-graph-width) + 16rem);
+    grid-template-columns: var(--build-graph-width) minmax(0, 1fr);
+  }
+  .overseer-build-graph-lines {
+    position: absolute;
+    z-index: 0;
+    top: 12px;
+    left: 0;
+    width: var(--build-graph-width);
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+    fill: none;
+    stroke: var(--city-color-muted-foreground);
+    stroke-width: 1;
+  }
+  .overseer-build-graph-marker {
+    position: relative;
+    z-index: 2;
+    display: block;
+    min-width: 0;
+  }
+  .overseer-build-step-trigger {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: var(--build-graph-width, 1.5rem) minmax(0, 1fr) auto;
     width: 100%;
-    min-width: 44rem;
-    table-layout: fixed;
+    height: auto;
+    min-height: var(--city-control-md);
+    padding: 0;
+    align-items: start;
+    gap: var(--city-space-3);
+    text-align: start;
+    white-space: normal;
   }
-
-  .overseer-build-steps-table th:first-child {
-    width: 48%;
+  .city-button.overseer-build-step-trigger:hover,
+  .city-button.overseer-build-step-trigger:active {
+    background: transparent;
   }
-
-  .overseer-build-steps-table th:nth-child(3) {
-    width: 18%;
+  button.overseer-build-step-trigger:hover .overseer-build-step-name {
+    text-decoration: underline;
+    text-decoration-color: var(--city-color-muted-foreground);
+    text-underline-offset: 0.25rem;
   }
-
-  .overseer-build-steps-table .overseer-build-step-name {
+  button.overseer-build-step-trigger:active .overseer-build-step-summary {
+    opacity: 0.7;
+  }
+  .overseer-build-step-trigger > svg {
+    color: var(--city-color-muted-foreground);
+  }
+  button.overseer-build-step-trigger:hover > svg {
+    color: var(--city-color-foreground);
+  }
+  .overseer-build-step-summary {
+    display: grid;
+    min-width: 0;
+    gap: var(--city-space-1);
+  }
+  .overseer-build-step-trigger > svg {
+    margin-top: var(--city-space-1);
+  }
+  .overseer-build-step-details {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+  .overseer-build-step-name {
     min-width: 0;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  @media (max-width: 42rem) {
+    .overseer-build-step-controls,
+    .overseer-build-step-controls > [role="combobox"] {
+      width: 100%;
+    }
   }
 
   .overseer-build-step-output {
     display: grid;
     min-width: 0;
     gap: var(--city-space-3);
-    padding: var(--city-space-3);
+    padding-block: var(--city-space-3);
     white-space: normal;
   }
 
@@ -1643,22 +1761,26 @@
     margin: 0;
   }
 
+  .overseer-build-filters [data-city-filter-bar-condition]:has(.overseer-build-search-filter),
   .overseer-operation-filters
     [data-city-filter-bar-condition]:has(.overseer-operation-search-filter) {
     min-width: min(100%, 18rem);
     flex: 1;
   }
 
+  .overseer-build-search-filter,
   .overseer-operation-search-filter {
     width: 100%;
   }
 
+  .overseer-build-select-filter,
   .overseer-operation-select-filter {
     width: 10rem;
     min-width: 0;
     flex: none;
   }
 
+  .overseer-build-select-filter > [role="combobox"],
   .overseer-operation-select-filter > [role="combobox"] {
     width: 100%;
   }
@@ -2785,17 +2907,22 @@
   }
 
   @media (max-width: 42rem) {
+    .overseer-build-filters [data-city-filter-bar-content],
+    .overseer-build-filters [data-city-filter-bar-condition],
     .overseer-operation-filters [data-city-filter-bar-content],
     .overseer-operation-filters [data-city-filter-bar-condition] {
       width: 100%;
     }
 
+    .overseer-build-filters [data-city-filter-bar-condition]:has(.overseer-build-search-filter),
     .overseer-operation-filters
       [data-city-filter-bar-condition]:has(.overseer-operation-search-filter) {
       min-width: 0;
       flex: none;
     }
 
+    .overseer-build-search-filter,
+    .overseer-build-select-filter,
     .overseer-operation-search-filter,
     .overseer-operation-select-filter {
       width: 100%;

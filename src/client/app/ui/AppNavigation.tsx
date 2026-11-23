@@ -37,7 +37,8 @@ import { useAppSession } from "../runtime/AppSession.tsx";
 type NavigationItem = { href: string; label: string; icon: LucideIcon; disabledReason?: string };
 
 const routeIcons = {
-  "/builds": Hammer,
+  "/builds": ListChecks,
+  "/build-cache": Database,
   "/compose": Layers3,
   "/containers": Boxes,
   "/docker-plugins": Puzzle,
@@ -52,7 +53,13 @@ const routeIcons = {
   "/volumes": Database,
 } satisfies Record<AppPath, LucideIcon>;
 
-const groupIcons = { docker: Container, engine: Server, providers: Cloud, cli: Terminal };
+const groupIcons = {
+  docker: Container,
+  build: Hammer,
+  engine: Server,
+  providers: Cloud,
+  cli: Terminal,
+};
 const utilities: NavigationItem[] = [
   { href: "/operations", label: "작업 기록", icon: ListChecks },
   { href: "/settings?section=general", label: "일반 설정", icon: Settings2 },

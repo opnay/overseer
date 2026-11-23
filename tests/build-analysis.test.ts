@@ -40,6 +40,7 @@ describe("DockerBuildService.steps", () => {
           {
             digest: "sha256:first",
             name: "FROM alpine",
+            inputs: ["sha256:context", "sha256:context", 42, ""],
             started: "2026-11-11T10:00:00.000Z",
             cached: true,
           },
@@ -83,6 +84,7 @@ describe("DockerBuildService.steps", () => {
     expect(steps).toEqual([
       {
         id: "sha256:first",
+        inputs: ["sha256:context"],
         name: "FROM alpine",
         status: "succeeded",
         cached: true,
@@ -284,19 +286,20 @@ describe("DockerBuildService.related", () => {
       .map(([args]) => args.at(-1));
 
     expect(result).toMatchObject({
-      records: [
-        expect.objectContaining({ id: "old-23" }),
-        expect.objectContaining({ id: "old-21" }),
-        expect.objectContaining({ id: "old-20" }),
-        expect.objectContaining({ id: "old-19" }),
-        expect.objectContaining({ id: "old-18" }),
-      ],
       scannedCount: 20,
       candidateCount: 24,
       failedCount: 1,
       limited: true,
       matchAvailable: true,
     });
+    expect(result.records).toHaveLength(19);
+    expect(result.records.slice(0, 5).map((record) => record.id)).toEqual([
+      "old-23",
+      "old-21",
+      "old-20",
+      "old-19",
+      "old-18",
+    ]);
     expect(maxConcurrentInspections).toBe(4);
     expect(inspectedIds).toHaveLength(21);
     expect(inspectedIds).not.toContain("old-03");

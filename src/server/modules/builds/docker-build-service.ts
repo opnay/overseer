@@ -21,6 +21,7 @@ type JsonRecord = Record<string, unknown>;
 type BuildOperation = "list" | "get" | "logs";
 
 interface BuildVertex {
+  inputs?: string[];
   id: string;
   name: string;
   cached: boolean;
@@ -348,6 +349,15 @@ function parseBuildSteps(rawJson: string): BuildStep[] {
           vertexOrder.push(value.digest);
         }
 
+        if (Array.isArray(value.inputs)) {
+          vertex.inputs = [
+            ...new Set(
+              value.inputs.filter(
+                (input): input is string => typeof input === "string" && input.length > 0,
+              ),
+            ),
+          ];
+        }
         const name = readOptionalString(value.name);
         if (name) vertex.name = name;
         if (typeof value.cached === "boolean") vertex.cached = value.cached;
@@ -394,6 +404,7 @@ function parseBuildSteps(rawJson: string): BuildStep[] {
 
     return {
       id,
+      ...(vertex.inputs ? { inputs: vertex.inputs } : {}),
       name: vertex.name,
       status: vertex.error
         ? "failed"
@@ -676,7 +687,7 @@ export class DockerBuildService {
     await Promise.all(Array.from({ length: workerCount }, () => inspectCandidates()));
 
     return {
-      records: matches.filter((record): record is BuildRecord => record !== undefined).slice(0, 5),
+      records: matches.filter((record): record is BuildRecord => record !== undefined),
       scannedCount,
       candidateCount,
       failedCount,

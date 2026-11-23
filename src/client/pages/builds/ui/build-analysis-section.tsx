@@ -1,24 +1,21 @@
 import { Alert } from "@opnay/city-ds-react/alert";
 import { Badge } from "@opnay/city-ds-react/badge";
 import { Button } from "@opnay/city-ds-react/button";
-import { DataTableRegion } from "@opnay/city-ds-react/data-table-region";
 import { Meter } from "@opnay/city-ds-react/meter";
 import { Select } from "@opnay/city-ds-react/select";
 import { Skeleton } from "@opnay/city-ds-react/skeleton";
-import { Table } from "@opnay/city-ds-react/table";
-import { Tooltip } from "@opnay/city-ds-react/tooltip";
-import { ChevronDown, ChevronUp } from "lucide-react";
-import { Fragment, useState } from "react";
+import { SegmentedControl } from "@opnay/city-ds-react/segmented-control";
+import { Timeline } from "@opnay/city-ds-react/timeline";
+import { Check, Circle, Clock, X, ChevronDown, ChevronUp } from "lucide-react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { BuildStep, BuildStepsResponse } from "@contracts/builds.ts";
 import { LogViewer } from "@/shared/ui/log-viewer";
-import {
-  buildStatusPresentation,
-  formatBuildDuration,
-  type BuildRequestState,
-} from "../model/build-history.ts";
+import { formatBuildDuration, type BuildRequestState } from "../model/build-history.ts";
+
+import { buildGraph, buildStage, connectedStageSteps } from "../model/build-graph.ts";
 
 type StepFilter = "all" | "failed" | "cached";
-type StepOrder = "build" | "duration";
+type StepOrder = "build" | "reverse";
 
 const filterOptions = [
   { label: "모든 단계", value: "all" },
@@ -27,29 +24,12 @@ const filterOptions = [
 ] as const;
 
 const orderOptions = [
-  { label: "빌드 순서", value: "build" },
-  { label: "시간 긴 순", value: "duration" },
+  { label: "의존 순", value: "build" },
+  { label: "의존 역순", value: "reverse" },
 ] as const;
 
 function isKnownDuration(value: number | undefined): value is number {
   return value !== undefined && Number.isFinite(value) && value >= 0;
-}
-
-function StepStatusBadge({ status }: { status: BuildStep["status"] }) {
-  const presentation =
-    status === "failed"
-      ? buildStatusPresentation.failed
-      : status === "running"
-        ? buildStatusPresentation.running
-        : status === "succeeded"
-          ? buildStatusPresentation.succeeded
-          : buildStatusPresentation.unknown;
-
-  return (
-    <Badge appearance="subtle" size="sm" tone={presentation.tone}>
-      {status === "pending" ? "대기" : presentation.label}
-    </Badge>
-  );
 }
 
 function StepSelect({
@@ -94,53 +74,11 @@ function StepSelect({
   );
 }
 
-function StepOutputButton({
-  expanded,
-  onClick,
-  step,
-}: {
-  expanded: boolean;
-  onClick(): void;
-  step: BuildStep;
-}) {
-  const label = `${step.name} 출력 ${expanded ? "접기" : "펼치기"}`;
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger
-        render={
-          <Button
-            aria-label={label}
-            aria-pressed={expanded}
-            iconOnly
-            onClick={onClick}
-            size="sm"
-            variant="ghost"
-          />
-        }
-      >
-        {expanded ? (
-          <ChevronUp aria-hidden="true" size={14} />
-        ) : (
-          <ChevronDown aria-hidden="true" size={14} />
-        )}
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Positioner side="top" sideOffset={6}>
-          <Tooltip.Popup>{label}</Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
-
 function StepDuration({ maxDuration, step }: { maxDuration: number; step: BuildStep }) {
-  if (!isKnownDuration(step.durationMs)) return <span>—</span>;
+  if (!isKnownDuration(step.durationMs) || step.durationMs === 0) return null;
 
   return (
     <div className="overseer-build-step-duration">
-      <span>
-        {formatBuildDuration({ durationMs: step.durationMs, startedAt: step.startedAt ?? "" })}
-      </span>
       {maxDuration > 0 ? (
         <Meter.Root
           aria-label={`${step.name} 단계 상대 소요 시간`}
@@ -169,12 +107,14 @@ function StepOutput({ step }: { step: BuildStep }) {
           <Alert.Description>{step.error}</Alert.Description>
         </Alert.Root>
       ) : null}
-      <LogViewer
-        ariaLabel={`${step.name} 단계 출력`}
-        emptyMessage="이 단계의 출력이 없습니다."
-        height="default"
-        value={step.log}
-      />
+      {step.log.trim() ? (
+        <LogViewer
+          ariaLabel={`${step.name} 단계 출력`}
+          emptyMessage="이 단계의 출력이 없습니다."
+          height="default"
+          value={step.log}
+        />
+      ) : null}
       {step.logTruncated ? (
         <p className="city-text-supporting">표시 길이 제한으로 출력의 일부만 보여줍니다.</p>
       ) : null}
@@ -200,9 +140,19 @@ export function BuildAnalysisSection({
   onRetry(): void;
   state?: BuildRequestState<BuildStepsResponse>;
 }) {
+  const [selectedStage, setSelectedStage] = useState<string>();
   const [filter, setFilter] = useState<StepFilter>("all");
+  const [view, setView] = useState<"graph" | "duration">("graph");
   const [order, setOrder] = useState<StepOrder>("build");
   const [expandedStepId, setExpandedStepId] = useState<string>();
+  const [jumpTarget, setJumpTarget] = useState<string>();
+  useEffect(() => {
+    if (!jumpTarget) return;
+    const target = document.getElementById(`build-step-${encodeURIComponent(jumpTarget)}`);
+    target?.scrollIntoView?.({ block: "center" });
+    target?.focus();
+    setJumpTarget(undefined);
+  }, [jumpTarget]);
 
   if (!state?.data && state?.loading !== false) return <LoadingSteps />;
 
@@ -238,29 +188,43 @@ export function BuildAnalysisSection({
   const steps = state.data.steps;
   const failedSteps = steps.filter((step) => step.status === "failed");
   const maxDuration = Math.max(0, ...steps.map((step) => step.durationMs).filter(isKnownDuration));
+  const connected = selectedStage ? connectedStageSteps(steps, selectedStage) : undefined;
   const visibleSteps = steps.filter((step) => {
+    if (connected && !connected.has(step.id)) return false;
     if (filter === "failed") return step.status === "failed";
     if (filter === "cached") return step.cached;
     return true;
   });
-  const orderedSteps =
-    order === "duration"
-      ? [...visibleSteps].sort(
-          (left, right) =>
-            (isKnownDuration(right.durationMs) ? right.durationMs : -1) -
-            (isKnownDuration(left.durationMs) ? left.durationMs : -1),
-        )
-      : visibleSteps;
+  const stages = [
+    ...new Set(
+      steps.map((step) => buildStage(step.name)).filter((stage): stage is string => Boolean(stage)),
+    ),
+  ].sort();
+  const stagePalette = ["blue", "amber", "green", "red"];
+  const stageColors = new Map(
+    stages.map((stage, index) => [
+      stage,
+      `var(--city-palette-${stagePalette[index % stagePalette.length]}-500)`,
+    ]),
+  );
+  const graph =
+    view === "graph"
+      ? buildGraph(steps, new Set(visibleSteps.map((step) => step.id)), order === "reverse")
+      : undefined;
+  const orderedSteps = !graph
+    ? [...visibleSteps].sort(
+        (left, right) =>
+          (isKnownDuration(right.durationMs) ? right.durationMs : -1) -
+          (isKnownDuration(left.durationMs) ? left.durationMs : -1),
+      )
+    : graph.rows.map((row) => row.step);
 
   function jumpToFailedStep(step: BuildStep) {
     setFilter("all");
-    setOrder("build");
+    setSelectedStage(undefined);
+    setView("graph");
     setExpandedStepId(step.id);
-    window.setTimeout(() => {
-      const target = document.getElementById(`build-step-${encodeURIComponent(step.id)}`);
-      target?.scrollIntoView?.({ block: "center" });
-      target?.focus();
-    }, 0);
+    setJumpTarget(step.id);
   }
 
   return (
@@ -282,104 +246,223 @@ export function BuildAnalysisSection({
           </Alert.Action>
         </Alert.Root>
       ) : null}
-      {failedSteps.length > 0 ? (
-        <Alert.Root tone="destructive">
-          <Alert.Title level={2}>실패한 단계 {failedSteps.length}개</Alert.Title>
-          <Alert.Description>실패한 단계를 선택하면 오류와 단계 출력을 펼칩니다.</Alert.Description>
-          <ul className="grid gap-1">
-            {failedSteps.map((step) => (
-              <li key={step.id}>
-                <Button onClick={() => jumpToFailedStep(step)} size="sm" variant="outline">
-                  {step.name} 보기
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </Alert.Root>
-      ) : null}
-      <header>
-        <div>
-          <h3 className="city-text-subsection-title">단계 기록</h3>
-          <p>
-            단계 시간은 서로 겹칠 수 있습니다. 캐시 단계 수는 절약된 시간으로 환산하지 않습니다.
-          </p>
-        </div>
+      <div className="overseer-build-step-toolbar">
         <div className="overseer-build-step-controls">
+          <SegmentedControl<"graph" | "duration">
+            aria-label="단계 분석 보기"
+            className="p-0"
+            size="sm"
+            value={view}
+            onValueChange={setView}
+          >
+            <SegmentedControl.Item value="graph">의존 그래프</SegmentedControl.Item>
+            <SegmentedControl.Item value="duration">소요 시간</SegmentedControl.Item>
+          </SegmentedControl>
           <StepSelect
             ariaLabel="단계 필터"
             onChange={(value) => setFilter(value as StepFilter)}
             options={filterOptions}
             value={filter}
           />
-          <StepSelect
-            ariaLabel="단계 정렬"
-            onChange={(value) => setOrder(value as StepOrder)}
-            options={orderOptions}
-            value={order}
-          />
+          {view === "graph" && (
+            <StepSelect
+              ariaLabel="그래프 방향"
+              onChange={(value) => setOrder(value as StepOrder)}
+              options={orderOptions}
+              value={order}
+            />
+          )}
         </div>
-      </header>
+        <Button onClick={onRetry} size="sm" variant="outline">
+          새로고침
+        </Button>
+        {failedSteps.length > 0 ? (
+          <div className="overseer-build-step-failures">
+            <Badge appearance="subtle" size="sm" tone="destructive">
+              실패 {failedSteps.length}개
+            </Badge>
+            <Button
+              onClick={() => {
+                const current = failedSteps.findIndex((step) => step.id === expandedStepId);
+                jumpToFailedStep(failedSteps[(current + 1) % failedSteps.length]!);
+              }}
+              size="sm"
+              variant="ghost"
+            >
+              {failedSteps.some((step) => step.id === expandedStepId) && failedSteps.length > 1
+                ? "다음 실패 단계로 이동"
+                : "실패 단계로 이동"}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      {stages.length > 0 ? (
+        <div className="overseer-build-stage-legend" aria-label="빌드 스테이지 필터">
+          {stages.map((stage) => (
+            <Button
+              key={stage}
+              size="xsm"
+              variant={selectedStage === stage ? "secondary" : "outline"}
+              aria-pressed={selectedStage === stage}
+              onClick={() => {
+                setSelectedStage(selectedStage === stage ? undefined : stage);
+                setFilter("all");
+              }}
+            >
+              <svg aria-hidden="true" width="16" height="12">
+                <path d="M 0 6 H 16" stroke={stageColors.get(stage)} strokeWidth="2" />
+              </svg>
+              {stage}
+            </Button>
+          ))}
+        </div>
+      ) : null}
       {steps.length === 0 ? (
         <p className="overseer-detail-empty-copy">기록된 빌드 단계가 없습니다.</p>
       ) : orderedSteps.length === 0 ? (
         <p className="overseer-detail-empty-copy">선택한 조건에 맞는 단계가 없습니다.</p>
       ) : (
-        <DataTableRegion className="overseer-data-table-region" label="빌드 단계 표">
-          <Table.Root
-            aria-label="빌드 단계"
-            className="overseer-table overseer-build-steps-table"
-            size="sm"
-          >
-            <Table.Caption className="overseer-table-caption">
-              느린 단계 막대는 기록된 단계 시간의 상대 비교입니다.
-            </Table.Caption>
-            <Table.Header>
-              <Table.Row>
-                <Table.Head>단계</Table.Head>
-                <Table.Head>상태</Table.Head>
-                <Table.Head>소요 시간</Table.Head>
-                <Table.Head>캐시</Table.Head>
-                <Table.Head>출력</Table.Head>
-              </Table.Row>
-            </Table.Header>
-            <Table.Body>
-              {orderedSteps.map((step) => {
-                const expanded = expandedStepId === step.id;
-                const rowId = `build-step-${encodeURIComponent(step.id)}`;
-                return (
-                  <Fragment key={step.id}>
-                    <Table.Row id={rowId} tabIndex={-1}>
-                      <Table.Cell className="overseer-table-column-wide overseer-build-step-name">
-                        {step.name}
-                      </Table.Cell>
-                      <Table.Cell>
-                        <StepStatusBadge status={step.status} />
-                      </Table.Cell>
-                      <Table.Cell>
-                        <StepDuration maxDuration={maxDuration} step={step} />
-                      </Table.Cell>
-                      <Table.Cell>{step.cached ? "캐시" : "미사용"}</Table.Cell>
-                      <Table.Cell>
-                        <StepOutputButton
-                          expanded={expanded}
-                          onClick={() => setExpandedStepId(expanded ? undefined : step.id)}
-                          step={step}
+        <Timeline.Root
+          aria-label="빌드 단계"
+          density="compact"
+          className="overseer-build-graph"
+          style={
+            {
+              "--build-graph-width": `${(graph?.laneCount ?? 1) * 24}px`,
+            } as CSSProperties
+          }
+        >
+          {orderedSteps.map((step, index) => {
+            const graphRow = graph?.rows[index];
+            const canExpand = Boolean(step.log.trim() || step.error || step.logTruncated);
+            const StepTrigger = canExpand ? Button : "div";
+            const expanded = canExpand && expandedStepId === step.id;
+            const StatusIcon =
+              step.status === "failed"
+                ? X
+                : step.status === "succeeded"
+                  ? Check
+                  : step.status === "running"
+                    ? Clock
+                    : Circle;
+            const statusLabel =
+              step.status === "succeeded"
+                ? step.cached
+                  ? "캐시 성공"
+                  : "성공"
+                : step.status === "failed"
+                  ? "실패"
+                  : step.status === "running"
+                    ? "진행 중"
+                    : "대기";
+            const statusColor =
+              step.status === "succeeded" && !step.cached
+                ? "var(--city-color-success)"
+                : step.status === "failed"
+                  ? "var(--city-color-destructive)"
+                  : "var(--city-color-muted-foreground)";
+            return (
+              <Timeline.Item
+                key={step.id}
+                id={`build-step-${encodeURIComponent(step.id)}`}
+                aria-label={step.name}
+                tabIndex={-1}
+              >
+                {graph && graphRow && graphRow.lines.length > 0 ? (
+                  <svg
+                    className="overseer-build-graph-lines"
+                    aria-hidden="true"
+                    viewBox={`0 0 ${graph.laneCount * 24} 100`}
+                    preserveAspectRatio="none"
+                  >
+                    {graphRow.lines.map((line, lineIndex) => {
+                      const from = line.from * 24 + 12;
+                      const to = line.to * 24 + 12;
+                      return (
+                        <path
+                          key={lineIndex}
+                          d={`M ${from} 0 L ${from} 65 C ${from} 85 ${to} 85 ${to} 100`}
+                          style={{ stroke: line.stage ? stageColors.get(line.stage) : undefined }}
+                          vectorEffect="non-scaling-stroke"
                         />
-                      </Table.Cell>
-                    </Table.Row>
-                    {expanded ? (
-                      <Table.Row>
-                        <Table.Cell colSpan={5}>
-                          <StepOutput step={step} />
-                        </Table.Cell>
-                      </Table.Row>
+                      );
+                    })}
+                  </svg>
+                ) : null}
+                <StepTrigger
+                  className="overseer-build-step-trigger"
+                  {...(canExpand
+                    ? {
+                        variant: "ghost" as const,
+                        "aria-label": `${step.name} 출력 ${expanded ? "접기" : "펼치기"}`,
+                        "aria-expanded": expanded,
+                        "aria-controls": `build-output-${encodeURIComponent(step.id)}`,
+                        onClick: () => setExpandedStepId(expanded ? undefined : step.id),
+                      }
+                    : {})}
+                >
+                  <span
+                    className="overseer-build-graph-marker"
+                    style={{ paddingLeft: `${(graphRow?.lane ?? 0) * 24}px` }}
+                  >
+                    <Timeline.Indicator
+                      render={<span />}
+                      appearance="outline"
+                      color={statusColor}
+                      style={{ backgroundColor: "var(--city-color-surface)" }}
+                      aria-hidden={false}
+                      role="img"
+                      aria-label={statusLabel}
+                      title={statusLabel}
+                    >
+                      <StatusIcon aria-hidden="true" />
+                    </Timeline.Indicator>
+                  </span>
+                  <span className="overseer-build-step-summary">
+                    <Timeline.Title render={<span />} className="overseer-build-step-name">
+                      {step.name}
+                    </Timeline.Title>
+                    {graphRow && graphRow.hiddenInputs > 0 ? (
+                      <span className="city-text-supporting">
+                        표시되지 않은 선행 단계 {graphRow.hiddenInputs}개
+                      </span>
                     ) : null}
-                  </Fragment>
-                );
-              })}
-            </Table.Body>
-          </Table.Root>
-        </DataTableRegion>
+                    {step.status !== "succeeded" || step.durationMs !== 0 ? (
+                      <span className="overseer-build-step-metadata">
+                        {step.status !== "succeeded" ? <span>{statusLabel}</span> : null}
+                        {step.durationMs !== 0 ? (
+                          <span>
+                            {isKnownDuration(step.durationMs)
+                              ? formatBuildDuration({
+                                  durationMs: step.durationMs,
+                                  startedAt: step.startedAt ?? "",
+                                })
+                              : "—"}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : null}
+                  </span>
+                  {canExpand ? (
+                    expanded ? (
+                      <ChevronUp aria-hidden="true" size={14} />
+                    ) : (
+                      <ChevronDown aria-hidden="true" size={14} />
+                    )
+                  ) : null}
+                </StepTrigger>
+                <Timeline.Content className="overseer-build-step-details">
+                  {view === "duration" ? (
+                    <StepDuration maxDuration={maxDuration} step={step} />
+                  ) : null}
+                  <div id={`build-output-${encodeURIComponent(step.id)}`} hidden={!expanded}>
+                    {expanded ? <StepOutput step={step} /> : null}
+                  </div>
+                </Timeline.Content>
+              </Timeline.Item>
+            );
+          })}
+        </Timeline.Root>
       )}
     </section>
   );

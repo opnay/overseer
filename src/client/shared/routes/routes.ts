@@ -1,6 +1,7 @@
 import { isBuildIdentifier } from "@contracts/builds.ts";
 export const APP_ROUTE_GROUPS = [
   { id: "docker", label: "도커" },
+  { id: "build", label: "빌드" },
   { id: "engine", label: "엔진" },
   { id: "providers", label: "공급자" },
   { id: "cli", label: "CLI" },
@@ -76,10 +77,17 @@ export const APP_ROUTES = [
   },
   {
     description: "활성 엔진의 기본 빌더에서 수행한 빌드 결과와 기록을 확인합니다.",
-    eyebrow: "도커",
-    group: "docker",
-    label: "빌드",
+    eyebrow: "빌드",
+    group: "build",
+    label: "기록",
     path: "/builds",
+  },
+  {
+    description: "활성 엔진의 기본 빌더에 저장된 캐시 사용량을 확인합니다.",
+    eyebrow: "빌드",
+    group: "build",
+    label: "캐시",
+    path: "/build-cache",
   },
   {
     description: "컨테이너와 독립적으로 유지되는 로컬 데이터를 관리합니다.",

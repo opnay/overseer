@@ -469,7 +469,7 @@ describe("App", () => {
 
     const { container } = render(<App />);
 
-    expect(container.querySelectorAll(".overseer-loading-rail-icon")).toHaveLength(5);
+    expect(container.querySelectorAll(".overseer-loading-rail-icon")).toHaveLength(6);
     expect(
       container.querySelector(".overseer-secondary-sidebar .overseer-loading-nav-items"),
     ).toBeInTheDocument();
@@ -2848,7 +2848,7 @@ describe("App", () => {
       within(navigation)
         .getAllByRole("link")
         .map(({ textContent }) => textContent),
-    ).toEqual(["Compose", "컨테이너", "이미지", "빌드", "볼륨", "네트워크"]);
+    ).toEqual(["Compose", "컨테이너", "이미지", "볼륨", "네트워크"]);
     expect(within(sidebar).getByRole("button", { name: "도커" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -5731,6 +5731,15 @@ describe("build history navigation", () => {
         const url = String(input);
         if (url.endsWith("/api/startup")) return jsonResponse(startupSnapshot());
         if (url.endsWith("/api/operations")) return jsonResponse({ operations: [] });
+        if (url.includes("/api/build-cache?")) {
+          return jsonResponse({
+            instance: "overseer",
+            builder: "default",
+            records: [],
+            totalBytes: 0,
+            reclaimableBytes: 0,
+          });
+        }
         if (url.includes("/api/builds?")) {
           buildReads += 1;
           return jsonResponse({
@@ -5748,10 +5757,16 @@ describe("build history navigation", () => {
     window.history.replaceState(null, "", "/builds");
     const user = userEvent.setup();
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1, name: "빌드" })).toBeVisible();
+    expect(await screen.findByRole("heading", { level: 1, name: "기록" })).toBeVisible();
     await waitFor(() => expect(buildReads).toBe(1));
     await user.click(screen.getByRole("button", { name: "새로고침" }));
     await waitFor(() => expect(buildReads).toBeGreaterThan(1));
+    expect(window.location.pathname).toBe("/builds");
+    expect(screen.getByRole("button", { name: "빌드" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("link", { name: "캐시" }));
+    expect(window.location.pathname).toBe("/build-cache");
+    expect(await screen.findByRole("heading", { level: 1, name: "캐시" })).toBeVisible();
+    await user.click(screen.getByRole("link", { name: "기록" }));
     expect(window.location.pathname).toBe("/builds");
   });
 });

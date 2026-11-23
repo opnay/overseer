@@ -55,6 +55,7 @@ export interface BuildLogsResponse {
 }
 
 export interface BuildStep {
+  inputs?: string[];
   id: string;
   name: string;
   status: "pending" | "running" | "succeeded" | "failed";
@@ -82,4 +83,25 @@ export interface RelatedBuilds {
 export interface RelatedBuildsResponse extends RelatedBuilds {
   instance: string;
   buildId: string;
+}
+
+export interface BuildCacheRecord {
+  id: string;
+  description: string;
+  type: string;
+  sizeBytes: number;
+  reclaimable: boolean;
+  shared: boolean;
+  createdAt?: string;
+  lastUsedAt?: string;
+  usageCount: number;
+  parents: string[];
+}
+
+export interface BuildCacheResponse {
+  instance: string;
+  builder: "default";
+  records: BuildCacheRecord[];
+  totalBytes: number;
+  reclaimableBytes: number;
 }
