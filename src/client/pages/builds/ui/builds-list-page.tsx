@@ -59,35 +59,37 @@ function BuildStatusFilter({
   value: BuildStatus | "all";
 }) {
   return (
-    <Select.Root
-      items={Object.fromEntries(statusOptions.map(({ label, value }) => [value, label]))}
-      onValueChange={(nextValue) => {
-        if (nextValue === "all" || isBuildStatus(String(nextValue))) {
-          onChange(String(nextValue) as BuildStatus | "all");
-        }
-      }}
-      size="sm"
-      value={value}
-    >
-      <Select.Trigger aria-label="빌드 상태">
-        <Select.Value />
-        <Select.Icon />
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner>
-          <Select.Popup>
-            <Select.List>
-              {statusOptions.map((option) => (
-                <Select.Item key={option.value} value={option.value}>
-                  <Select.ItemIndicator />
-                  <Select.ItemText>{option.label}</Select.ItemText>
-                </Select.Item>
-              ))}
-            </Select.List>
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
+    <div className="overseer-build-select-filter">
+      <Select.Root
+        items={Object.fromEntries(statusOptions.map(({ label, value }) => [value, label]))}
+        onValueChange={(nextValue) => {
+          if (nextValue === "all" || isBuildStatus(String(nextValue))) {
+            onChange(String(nextValue) as BuildStatus | "all");
+          }
+        }}
+        size="sm"
+        value={value}
+      >
+        <Select.Trigger aria-label="빌드 상태">
+          <Select.Value />
+          <Select.Icon />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Positioner>
+            <Select.Popup>
+              <Select.List>
+                {statusOptions.map((option) => (
+                  <Select.Item key={option.value} value={option.value}>
+                    <Select.ItemIndicator />
+                    <Select.ItemText>{option.label}</Select.ItemText>
+                  </Select.Item>
+                ))}
+              </Select.List>
+            </Select.Popup>
+          </Select.Positioner>
+        </Select.Portal>
+      </Select.Root>
+    </div>
   );
 }
 
@@ -264,10 +266,7 @@ export function BuildsListPage({
   const displayPage = history ? Math.min(Math.max(1, history.page), totalPages) : page;
   return (
     <section className="overseer-panel" id="builds">
-      <header className="overseer-table-context flex flex-col gap-3">
-        <p className="city-text-supporting m-0">
-          활성 엔진 <code>{instance || "없음"}</code> · 기본 빌더
-        </p>
+      <header className="overseer-table-context">
         <FilterBar
           actions={
             <Button
@@ -283,9 +282,11 @@ export function BuildsListPage({
               필터 초기화
             </Button>
           }
+          className="overseer-build-filters"
           density="compact"
         >
           <form
+            className="overseer-build-search-filter"
             onSubmit={(event) => {
               event.preventDefault();
               updateSearch({ name: draftName, page: 1 });

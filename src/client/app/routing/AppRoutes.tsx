@@ -4,6 +4,9 @@ import { Suspense, lazy } from "react";
 import { Route, Routes } from "react-router";
 import { useAppSession } from "../runtime/AppSession.tsx";
 import { PageLoadingBody } from "../ui/loading/LoadingScreen.tsx";
+const BuildCachePage = lazy(() =>
+  import("@/pages/builds").then((module) => ({ default: module.BuildCachePage })),
+);
 const BuildsWorkspace = lazy(() =>
   import("@/pages/builds").then((module) => ({ default: module.BuildsWorkspace })),
 );
@@ -71,6 +74,20 @@ export function AppRoutes({
   )?.category;
   return (
     <Routes>
+      <Route
+        path="/build-cache"
+        element={
+          <Suspense fallback={<PageLoadingBody path={resourcePath} />}>
+            {dashboard ? (
+              <BuildCachePage
+                key={dashboard.runtime.instance}
+                instance={dashboard.runtime.instance}
+                refreshToken={settingsRefreshToken}
+              />
+            ) : null}
+          </Suspense>
+        }
+      />
       <Route
         path="/builds/:id"
         element={

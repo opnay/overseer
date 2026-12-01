@@ -20,6 +20,9 @@ function requireInstance(value: string | undefined): string {
 }
 
 export function registerBuildRoutes(app: Hono, controller: BuildController): void {
+  app.get("/build-cache", async (context) =>
+    context.json(await controller.getBuildCache(requireInstance(context.req.query("instance")))),
+  );
   app.get("/builds", async (context) => {
     const query = context.req.query();
     const allowed = new Set(["instance", "page", "pageSize", "filter[name]", "filter[status]"]);
@@ -60,6 +63,22 @@ export function registerBuildRoutes(app: Hono, controller: BuildController): voi
   app.get("/builds/:id/logs", async (context) =>
     context.json(
       await controller.getBuildLogs(
+        requireBuildId(context.req.param("id")),
+        requireInstance(context.req.query("instance")),
+      ),
+    ),
+  );
+  app.get("/builds/:id/steps", async (context) =>
+    context.json(
+      await controller.getBuildSteps(
+        requireBuildId(context.req.param("id")),
+        requireInstance(context.req.query("instance")),
+      ),
+    ),
+  );
+  app.get("/builds/:id/related", async (context) =>
+    context.json(
+      await controller.getRelatedBuilds(
         requireBuildId(context.req.param("id")),
         requireInstance(context.req.query("instance")),
       ),

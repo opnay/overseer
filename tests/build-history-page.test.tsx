@@ -75,7 +75,10 @@ function buildDetail(
       durationMs: 10_000,
       error,
       id,
-      materials: [{ digest: "sha256:material", uri: "git+https://example.test/repository" }],
+      materials: [
+        { digest: "sha256:material", uri: "git+https://example.test/repository" },
+        { uri: "pkg:docker/alpine@3.23" },
+      ],
       name,
       outputs: [
         {
@@ -268,14 +271,25 @@ describe("BuildsWorkspace", () => {
     );
 
     expect(await screen.findByText("/workspace/app")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "빌드 메타데이터" })).toBeInTheDocument();
+    for (const name of ["빌드 설정", "사용한 소스·이미지", "결과 메타데이터"]) {
+      expect(screen.getByRole("heading", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("heading", { name: "빌드 메타데이터" })).not.toBeInTheDocument();
     expect(screen.getByText("Dockerfile.release")).toBeInTheDocument();
     expect(screen.getByText("release")).toBeInTheDocument();
     expect(screen.getAllByText("linux/arm64")).toHaveLength(2);
-    expect(screen.getByText("git+https://example.test/repository")).toBeInTheDocument();
-    expect(screen.getByText("sha256:material")).toBeInTheDocument();
-    expect(screen.getByText("첨부물 1")).toBeInTheDocument();
-    expect(screen.getByText("sha256:attachment")).toBeInTheDocument();
+    const source = screen.getByText("git+https://example.test/repository").closest("li");
+    expect(source).toContainElement(screen.getByText("sha256:material"));
+    expect(screen.getByText("docker/alpine@3.23").closest("li")).toHaveTextContent(
+      /^docker\/alpine@3\.23$/,
+    );
+    const output = screen.getByText("image").closest("li");
+    expect(output).toContainElement(screen.getByText("sha256:attachment"));
+    expect(output).toHaveTextContent("linux/arm64");
     await user.click(screen.getByRole("link", { name: "개요" }));
+    expect(screen.queryByRole("heading", { name: "개요" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "빌드 정보" })).toBeInTheDocument();
     expect(screen.getByLabelText("빌드 오류 출력").querySelector("pre code")?.textContent).toBe(
       errorOutput,
     );

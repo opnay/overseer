@@ -53,3 +53,55 @@ export interface BuildLogsResponse {
   instance: string;
   logs: { text: string };
 }
+
+export interface BuildStep {
+  inputs?: string[];
+  id: string;
+  name: string;
+  status: "pending" | "running" | "succeeded" | "failed";
+  cached: boolean;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+  error?: string;
+  log: string;
+  logTruncated: boolean;
+}
+export interface BuildStepsResponse {
+  instance: string;
+  buildId: string;
+  steps: BuildStep[];
+}
+export interface RelatedBuilds {
+  records: BuildRecord[];
+  scannedCount: number;
+  candidateCount: number;
+  failedCount: number;
+  limited: boolean;
+  matchAvailable: boolean;
+}
+export interface RelatedBuildsResponse extends RelatedBuilds {
+  instance: string;
+  buildId: string;
+}
+
+export interface BuildCacheRecord {
+  id: string;
+  description: string;
+  type: string;
+  sizeBytes: number;
+  reclaimable: boolean;
+  shared: boolean;
+  createdAt?: string;
+  lastUsedAt?: string;
+  usageCount: number;
+  parents: string[];
+}
+
+export interface BuildCacheResponse {
+  instance: string;
+  builder: "default";
+  records: BuildCacheRecord[];
+  totalBytes: number;
+  reclaimableBytes: number;
+}

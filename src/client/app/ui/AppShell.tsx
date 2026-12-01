@@ -32,6 +32,10 @@ export function AppShell() {
   );
   const { currentRoute, currentDetail, pageLabel, settingsSection } = presentation;
 
+  const isBuildAnalysis =
+    resourcePath.startsWith("/builds/") &&
+    new URLSearchParams(navigationSearch).get("section") === "analysis";
+
   const runtimeBusy = operations.some(
     ({ status, target }) =>
       (status === "queued" || status === "running") && target.resource === "runtime",
@@ -57,7 +61,9 @@ export function AppShell() {
 
           <div className="overseer-workspace">
             <main className="overseer-main" id="main-content">
-              <PageHeader {...presentation} navigationMode={navigationMode} />
+              {!isBuildAnalysis ? (
+                <PageHeader {...presentation} navigationMode={navigationMode} />
+              ) : null}
 
               <RuntimeFeedback />
               <AppRoutes

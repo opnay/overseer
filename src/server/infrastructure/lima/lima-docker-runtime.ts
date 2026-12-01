@@ -1,5 +1,9 @@
 import type { BuildListQuery } from "../../../shared/builds.ts";
-import { DockerBuildService } from "../../modules/builds/index.ts";
+import {
+  buildCacheUnavailable,
+  DockerBuildService,
+  readBuildCache,
+} from "../../modules/builds/index.ts";
 import { homedir } from "node:os";
 import { isIPv4 } from "node:net";
 import { stripVTControlCharacters } from "node:util";
@@ -820,7 +824,7 @@ export class LimaDockerRuntime implements OverseerController {
     await this.images.removeTag(input, progress);
   }
 
-  private buildScope(expectedInstance?: string) {
+  private buildInstance(expectedInstance?: string) {
     const instance = this.instanceName;
     if (expectedInstance !== undefined && expectedInstance !== instance) {
       throw new ExpectedError(
@@ -829,10 +833,49 @@ export class LimaDockerRuntime implements OverseerController {
         409,
       );
     }
+    return instance;
+  }
+
+  private buildScope(expectedInstance?: string) {
+    const instance = this.buildInstance(expectedInstance);
     const service = new DockerBuildService((args, timeoutMs) =>
       this.rawDockerForInstance(instance, args, timeoutMs),
     );
     return { instance, service };
+  }
+
+  async getBuildCache(expectedInstance: string) {
+    const instance = this.buildInstance(expectedInstance);
+    try {
+      const socket = await this.runningDockerSocket(instance);
+      // Engine disk usage retains exact byte counts and timestamps for the default builder.
+      const { stdout } = await this.command(
+        "/usr/bin/curl",
+        [
+          "--disable",
+          "--silent",
+          "--show-error",
+          "--fail",
+          "--noproxy",
+          "*",
+          "--unix-socket",
+          socket,
+          "http://localhost/system/df?type=build-cache",
+        ],
+        { timeoutMs: 20_000 },
+      );
+      return { instance, builder: "default" as const, ...readBuildCache(stdout) };
+    } catch (error) {
+      if (error instanceof ExpectedError) throw error;
+      if (error instanceof CommandError && error.code === "OUTPUT_LIMIT_EXCEEDED") {
+        throw new ExpectedError(
+          "build_cache_too_large",
+          "빌드 캐시 기록이 조회 용량을 초과했습니다.",
+          413,
+        );
+      }
+      throw buildCacheUnavailable();
+    }
   }
 
   async getBuildHistory(query: BuildListQuery, expectedInstance?: string) {
@@ -848,6 +891,16 @@ export class LimaDockerRuntime implements OverseerController {
   async getBuildLogs(id: string, expectedInstance: string) {
     const { instance, service } = this.buildScope(expectedInstance);
     return { instance, logs: await service.logs(id) };
+  }
+
+  async getBuildSteps(id: string, expectedInstance: string) {
+    const { instance, service } = this.buildScope(expectedInstance);
+    return { instance, buildId: id, steps: await service.steps(id) };
+  }
+
+  async getRelatedBuilds(id: string, expectedInstance: string) {
+    const { instance, service } = this.buildScope(expectedInstance);
+    return { instance, buildId: id, ...(await service.related(id)) };
   }
 
   async getImage(id: string): Promise<ImageDetail> {
@@ -1775,17 +1828,21 @@ export class LimaDockerRuntime implements OverseerController {
     }
   }
 
+  private async runningDockerSocket(instanceName: string): Promise<string> {
+    const instance = await this.getInstance(instanceName);
+    if (!instance || instance.status.toLowerCase() !== "running") {
+      throw new ExpectedError("runtime_unavailable", "Lima 런타임이 실행 중이 아닙니다.", 503);
+    }
+    return `${instance.directory}/sock/docker.sock`;
+  }
+
   private async rawDockerForInstance(
     instanceName: string,
     args: readonly string[],
     timeoutMs?: number,
     progress?: OperationProgress,
   ) {
-    const instance = await this.getInstance(instanceName);
-    if (!instance || instance.status.toLowerCase() !== "running") {
-      throw new ExpectedError("runtime_unavailable", "Lima 런타임이 실행 중이 아닙니다.", 503);
-    }
-    const host = `unix://${instance.directory}/sock/docker.sock`;
+    const host = `unix://${await this.runningDockerSocket(instanceName)}`;
     return this.command("docker", ["--host", host, ...args], {
       onOutput: progress?.output,
       timeoutMs,

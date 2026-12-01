@@ -86,6 +86,7 @@ export function RuntimeFeedback() {
       !runtimeRunning &&
       !isOperationsPage &&
       !resourcePath.startsWith("/builds") &&
+      resourcePath !== "/build-cache" &&
       resourcePath !== "/settings" &&
       resourcePath !== "/docker-plugins" &&
       !resourcePath.startsWith("/image-repositories") &&

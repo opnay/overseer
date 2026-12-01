@@ -37,16 +37,22 @@ import type {
 } from "../../shared/contracts.ts";
 import type { OperationProgress } from "../modules/operations/index.ts";
 import type {
+  BuildCacheResponse,
   BuildDetailResponse,
   BuildHistory,
   BuildListQuery,
   BuildLogsResponse,
+  BuildStepsResponse,
+  RelatedBuildsResponse,
 } from "../../shared/builds.ts";
 
 export interface BuildController {
+  getBuildCache(instance: string): Promise<BuildCacheResponse>;
   getBuildHistory(query: BuildListQuery, instance?: string): Promise<BuildHistory>;
   getBuild(id: string, instance: string): Promise<BuildDetailResponse>;
   getBuildLogs(id: string, instance: string): Promise<BuildLogsResponse>;
+  getBuildSteps(id: string, instance: string): Promise<BuildStepsResponse>;
+  getRelatedBuilds(id: string, instance: string): Promise<RelatedBuildsResponse>;
 }
 
 export interface DashboardController {
