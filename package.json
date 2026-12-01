@@ -28,15 +28,15 @@
     "release:publish": "node scripts/release.ts publish"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.8",
+    "@hono/node-server": "2.1.11",
     "@opnay/city-ds-react": "0.3.0",
     "@tauri-apps/api": "2.12.4",
-    "hono": "4.13.18",
-    "lucide-react": "1.73.0",
+    "hono": "4.13.23",
+    "lucide-react": "1.85.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
-    "react-router": "8.5.1",
+    "react-router": "8.5.3",
     "rehype-raw": "^7.0.0",
     "rehype-sanitize": "^6.0.0",
     "remark-gfm": "^4.0.1"
