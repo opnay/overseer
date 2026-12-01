@@ -35,7 +35,7 @@ Draft 자산은 다시 내려받아 GitHub digest, updater 공개키 서명, man
 
 ## 로컬 준비
 
-- Node.js 24 이상, pnpm 11, Rust, Xcode CLI, Bun과 `gh` 인증이 필요합니다. `pnpm install --frozen-lockfile`로 의존성을 설치하십시오.
+- Node.js 26.13.1 이상, pnpm 12.25.1, Bun 1.4.5, Rust stable, Xcode 27.2·macOS SDK 27.2와 `gh` 인증을 준비하십시오. `pnpm install --frozen-lockfile`로 의존성을 설치하십시오.
 - Keychain에 Developer ID Application 인증서와 개인키가 있어야 합니다.
 - `xcrun notarytool store-credentials overseer-notary`로 준비한 공증 프로필을 사용합니다. 다른 이름은 `OVERSEER_NOTARY_PROFILE`로 지정하십시오.
 - updater 개인키는 기본 `~/.tauri/overseer.key`에서 읽습니다. 다른 파일은 `TAURI_SIGNING_PRIVATE_KEY_PATH`로 지정하십시오. `TAURI_SIGNING_PRIVATE_KEY`에 키 내용이나 파일 경로를 넣는 방식도 지원합니다.

@@ -17,8 +17,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: pnpm/setup@v3
         with:
-          version: 12.21.0
-          runtime: node@26.13.1
+          version: 12.25.1
+          runtime: node@26.14.0
           cache: true
           install: false
       - name: Install dependencies
