@@ -55,8 +55,7 @@ pub(crate) fn setup_tray(
     let event_api = Arc::clone(&api);
 
     let tray = TrayIconBuilder::with_id("overseer")
-        .icon(icon)
-        .icon_as_template(true)
+        .icon_templated(icon)
         .menu(&menu)
         .on_menu_event(move |app, event| {
             if event.id() == TRAY_OPEN_ID {
