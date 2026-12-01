@@ -37,8 +37,8 @@ jobs:
           test "$SDK_VERSION" = "27.2"
       - uses: pnpm/setup@v3
         with:
-          version: 12.21.0
-          runtime: node@26.13.1
+          version: 12.25.1
+          runtime: node@26.14.0
           cache: true
           install: false
       - uses: dtolnay/rust-toolchain@stable
@@ -53,7 +53,7 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           pnpm install --frozen-lockfile
-          pnpm runtime set bun 1.4.4 --global
+          pnpm runtime set bun 1.4.5 --global
       - name: Prepare release source
         id: source
         env:
