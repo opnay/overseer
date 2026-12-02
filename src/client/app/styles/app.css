@@ -74,6 +74,44 @@
     white-space: nowrap;
   }
 
+  .overseer-vm-command-group {
+    display: inline-flex;
+  }
+
+  .overseer-vm-command-group > .city-button:first-child {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .overseer-vm-command-group > .city-button:last-child {
+    margin-inline-start: -1px;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+
+  .overseer-vm-command-group > .city-button:focus-visible {
+    z-index: 1;
+  }
+
+  .overseer-titlebar[data-compact] {
+    padding-inline: var(--city-space-2);
+    gap: var(--city-space-1);
+  }
+
+  .overseer-titlebar[data-compact] .overseer-titlebar-drag {
+    min-width: 0;
+  }
+
+  .overseer-titlebar[data-compact] .overseer-titlebar-drag span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .overseer-titlebar[data-compact] .overseer-runtime-state {
+    margin-right: 0;
+  }
+
   .overseer-window .overseer-shell,
   .overseer-window .overseer-startup-shell {
     min-height: calc(100dvh - var(--overseer-titlebar-height));

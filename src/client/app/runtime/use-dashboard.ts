@@ -8,7 +8,7 @@ import type {
   OperationResource,
   VolumeSummary,
 } from "@contracts/contracts.ts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 function actionError(error: unknown): string {
   return error instanceof Error ? error.message : "요청을 완료하지 못했습니다.";
@@ -17,14 +17,33 @@ function actionError(error: unknown): string {
 export function useDashboard(refreshStartup: () => Promise<void>) {
   const [dashboard, setDashboard] = useState<DashboardSnapshot>();
   const [loadError, setLoadError] = useState<string>();
-  const refresh = useCallback(async (quiet = false) => {
-    if (!quiet) setLoadError(undefined);
+  const requestsInFlight = useRef(0);
+  const latestRequest = useRef(0);
+  const loadDashboard = useCallback(async (mode: "manual" | "quiet" | "automatic") => {
+    if (mode === "automatic" && requestsInFlight.current > 0) return;
+
+    const request = ++latestRequest.current;
+    requestsInFlight.current += 1;
+    if (mode === "manual") setLoadError(undefined);
     try {
-      setDashboard(await apiRequest<DashboardSnapshot>("/dashboard"));
+      const next = await apiRequest<DashboardSnapshot>("/dashboard");
+      if (request === latestRequest.current) {
+        setDashboard(next);
+        setLoadError(undefined);
+      }
     } catch (error) {
-      setLoadError(actionError(error));
+      if (mode !== "automatic" && request === latestRequest.current) {
+        setLoadError(actionError(error));
+      }
+    } finally {
+      requestsInFlight.current -= 1;
     }
   }, []);
+  const refresh = useCallback(
+    (quiet = false) => loadDashboard(quiet ? "quiet" : "manual"),
+    [loadDashboard],
+  );
+  const refreshAutomatically = useCallback(() => loadDashboard("automatic"), [loadDashboard]);
   const refreshResource = useCallback(
     async (resource: OperationResource) => {
       try {
@@ -74,5 +93,5 @@ export function useDashboard(refreshStartup: () => Promise<void>) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  return { dashboard, loadError, refresh, refreshResource };
+  return { dashboard, loadError, refresh, refreshAutomatically, refreshResource };
 }

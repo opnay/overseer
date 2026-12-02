@@ -1407,10 +1407,8 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "VM 인스턴스" })).not.toBeInTheDocument();
     const createButton = screen.getByRole("button", { name: "인스턴스 만들기" });
     expect(pageHeading.closest(".overseer-page-header")).toContainElement(createButton);
-    const refreshButton = screen.getByRole("button", { name: "새로고침" });
-    expect(
-      refreshButton.compareDocumentPosition(createButton) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const titlebar = screen.getByRole("banner", { name: "창 제목 표시줄" });
+    expect(within(titlebar).getByRole("button", { name: "새로고침" })).toBeEnabled();
     await waitFor(() => expect(createButton).toBeEnabled());
     await user.click(createButton);
     const dialog = await screen.findByRole("dialog", { name: "VM 인스턴스 만들기" });
@@ -2311,6 +2309,82 @@ describe("App", () => {
       ).toBe(true),
     );
   });
+
+  it.each([
+    { width: 1200, phase: "stopped", action: "start", label: "VM 시작" },
+    { width: 1200, phase: "running", action: "stop", label: "VM 중지" },
+    { width: 320, phase: "running", action: "restart", label: "VM 재시작" },
+  ] as const)(
+    "runs VM $action from the titlebar at $width px",
+    async ({ width, phase, action, label }) => {
+      mockViewport(width);
+      const dashboard: DashboardSnapshot = {
+        composeProjects: [],
+        containers: [],
+        images: [],
+        networks: [],
+        volumes: [],
+        runtime: { phase, instance: "overseer", message: "Lima" },
+      };
+      let operations: OperationSnapshot[] = [];
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/startup") return jsonResponse(startupSnapshot());
+        if (url === "/api/operations") return jsonResponse({ operations });
+        if (url === "/api/dashboard") return jsonResponse(dashboard);
+        if (url === "/api/runtime/" + action && init?.method === "POST") {
+          const accepted = operation("queued", {
+            kind: ("runtime." + action) as OperationSnapshot["kind"],
+            target: { name: "Docker Engine", resource: "runtime" },
+            title: label,
+          });
+          operations = [accepted];
+          return jsonResponse({ operation: accepted }, 202);
+        }
+        return jsonResponse({}, 404);
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      const user = userEvent.setup();
+      render(<App />);
+
+      const titlebar = within(screen.getByRole("banner", { name: "창 제목 표시줄" }));
+      const command = await titlebar.findByRole("button", { name: label });
+      const refresh = titlebar.getByRole("button", { name: "새로고침" });
+      const openOperations = await titlebar.findByRole("button", { name: "작업" });
+      expect(command).toHaveAttribute("data-city-icon-only");
+      expect(command.textContent).toBe("");
+      expect(refresh.textContent).toBe(width === 320 ? "" : "새로고침");
+      expect(command.compareDocumentPosition(refresh)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(refresh.compareDocumentPosition(openOperations)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      if (phase === "running") {
+        const group = within(titlebar.getByRole("group", { name: "VM 제어" }));
+        expect(
+          group.getAllByRole("button").map((button) => button.getAttribute("aria-label")),
+        ).toEqual(["VM 중지", "VM 재시작"]);
+      } else {
+        expect(titlebar.queryByRole("group", { name: "VM 제어" })).not.toBeInTheDocument();
+      }
+
+      if (action === "start") {
+        await user.tab();
+        expect(command).toHaveFocus();
+      } else {
+        await user.hover(command);
+      }
+      expect(await screen.findByRole("tooltip", { name: label })).toBeVisible();
+
+      await user.click(command);
+      expect(command).toBeDisabled();
+      await user.click(command);
+      expect(
+        fetchMock.mock.calls.filter(
+          ([url, init]) => url === "/api/runtime/" + action && init?.method === "POST",
+        ),
+      ).toHaveLength(1);
+    },
+  );
 
   it("shows the running empty state and primary actions", async () => {
     const dashboard: DashboardSnapshot = {
@@ -3267,7 +3341,7 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "개요", level: 2 })).not.toBeInTheDocument();
     expect(await screen.findByText("원본 저장소의 짧은 설명")).toBeInTheDocument();
     const readDescription = await screen.findByRole("button", { name: "상세 설명 열기" });
-    expect(readDescription.closest(".overseer-page-actions")).toContainElement(
+    expect(readDescription.closest(".overseer-page-actions")).not.toContainElement(
       screen.getByRole("button", { name: "새로고침" }),
     );
     expect(screen.getByText("즐겨찾기한 태그가 없습니다.")).toBeInTheDocument();
@@ -3452,7 +3526,11 @@ describe("App", () => {
       "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("button", { name: "새로고침" })).toBeEnabled();
+    expect(
+      within(screen.getByRole("toolbar", { name: "로그 명령" })).getByRole("button", {
+        name: "새로고침",
+      }),
+    ).toBeEnabled();
     const codeBlock = await waitFor(() => {
       const element = document.querySelector(".overseer-log-viewer-code");
       if (!element) throw new Error("로그 코드 블록을 찾지 못했습니다.");
@@ -4780,7 +4858,8 @@ describe("App", () => {
 
     const viewToggle = await screen.findByRole("group", { name: "이미지 보기 기준" });
     const refresh = screen.getByRole("button", { name: "새로고침" });
-    expect(viewToggle.parentElement).toBe(refresh.parentElement);
+    expect(viewToggle.closest(".overseer-page-header")).not.toContainElement(refresh);
+    expect(screen.getByRole("banner", { name: "창 제목 표시줄" })).toContainElement(refresh);
     expect(within(viewToggle).getByRole("button", { name: "태그" })).toHaveAttribute(
       "aria-pressed",
       "true",

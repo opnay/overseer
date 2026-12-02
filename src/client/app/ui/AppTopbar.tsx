@@ -8,6 +8,7 @@ import { runtimePresentation } from "../model/runtime-presentation.ts";
 import type { NavigationMode } from "../model/use-navigation-mode.ts";
 import { useAppSession } from "../runtime/AppSession.tsx";
 import { MobileNavigationDrawer } from "./AppNavigation.tsx";
+import { TitlebarRuntimeActions } from "./TitlebarRuntimeActions.tsx";
 const OperationsDrawer = lazy(() =>
   import("@/pages/operations").then((module) => ({ default: module.OperationsDrawer })),
 );
@@ -30,6 +31,7 @@ export function AppTopbar({
     selectResourcePath,
     selectNavigationHref,
   } = useAppSession();
+  const compact = navigationMode === "mobile";
   const runtime = dashboard?.runtime;
   const runtimeRunning = runtime?.phase === "running";
   const runtimeStatus = runtime ? runtimePresentation[runtime.phase] : runtimePresentation.error;
@@ -40,7 +42,11 @@ export function AppTopbar({
   }, [dark]);
   const { canGoBack, canGoForward, goBack, goForward } = useAppSession();
   return (
-    <header className="overseer-titlebar" aria-label="창 제목 표시줄">
+    <header
+      className="overseer-titlebar"
+      data-compact={compact || undefined}
+      aria-label="창 제목 표시줄"
+    >
       {!minimal ? (
         <nav className="overseer-history-navigation" aria-label="화면 이동">
           {[
@@ -97,7 +103,7 @@ export function AppTopbar({
               size="sm"
               tone={runtimeStatus.tone}
             />
-            {navigationMode !== "mobile" ? (
+            {!compact ? (
               <span>
                 {runtimeRunning
                   ? `컨테이너 ${dashboard?.containers.filter(({ state }) => state.toLowerCase() === "running").length ?? 0}개 실행 중`
@@ -105,9 +111,10 @@ export function AppTopbar({
               </span>
             ) : null}
           </span>
+          <TitlebarRuntimeActions compact={compact} />
           <Suspense fallback={<Skeleton className="overseer-loading-topbar-action" />}>
             <OperationsDrawer
-              compactTrigger={navigationMode === "mobile"}
+              compactTrigger={compact}
               onCancel={cancelOperation}
               onRetry={retryOperation}
               onViewAll={() => selectResourcePath("/operations")}
@@ -123,7 +130,7 @@ export function AppTopbar({
           >
             {dark ? <Sun aria-hidden="true" size={16} /> : <Moon aria-hidden="true" size={16} />}
           </Button>
-          {navigationMode === "mobile" ? (
+          {compact ? (
             <MobileNavigationDrawer
               currentPath={currentPath}
               onNavigate={selectNavigationHref}

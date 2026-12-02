@@ -19,13 +19,20 @@ function useSessionState() {
     loadOperations: operations.loadOperations,
     setKeepPolling,
   });
-  const revisions = usePageRefresh(navigation.resourcePath, operations.operations);
+  const pageRefresh = usePageRefresh({
+    resourcePath: navigation.resourcePath,
+    operations: operations.operations,
+    runtimeRunning: dashboard.dashboard?.runtime.phase === "running",
+    refresh: dashboard.refresh,
+    refreshStartup: startup.refreshStartup,
+    loadOperations: operations.loadOperations,
+  });
   return {
     ...navigation,
     ...startup,
     ...dashboard,
     ...operations,
-    ...revisions,
+    ...pageRefresh,
     pluginUpdates,
     imageView,
     setImageView,
