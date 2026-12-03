@@ -33,7 +33,7 @@ export function ContainersWorkspace({
   runtimeBusy: boolean;
   refreshToken: string;
 }) {
-  const { mutate, submitting, targetBusy } = useOperationClient();
+  const { getActionErrorDescription, mutate, submitting, targetBusy } = useOperationClient();
   const resourcePath = getAppLocation(useLocation().pathname);
   const currentDetail = getAppDetailLocation(useLocation().pathname);
   const currentContainer =
@@ -56,6 +56,7 @@ export function ContainersWorkspace({
   const runContainer = (spec: ContainerSpecInput) =>
     mutate({
       key: "container-run",
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>("/containers", {
           body: JSON.stringify(spec),
@@ -90,6 +91,7 @@ export function ContainersWorkspace({
         <section className="overseer-panel" id="containers">
           <ContainersPage
             containers={dashboard?.containers ?? []}
+            errorDescriptionFor={getActionErrorDescription}
             isBusy={(container) => runtimeBusy || targetBusy("container", container.id)}
             onAction={(container, action) =>
               void mutate({
@@ -130,6 +132,7 @@ export function ContainersWorkspace({
           onSubmit={(detail: ContainerDetail, spec: ContainerSpecInput) =>
             mutate({
               key: `${detail.id}-update`,
+              reportError: false,
               request: () =>
                 apiRequest<OperationAccepted>(`/containers/${detail.id}`, {
                   body: JSON.stringify({ expectedConfigHash: detail.configHash, spec }),
@@ -160,6 +163,7 @@ export function ContainerLauncher({
   const runContainer = (spec: ContainerSpecInput) =>
     mutate({
       key: "container-run",
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>("/containers", {
           body: JSON.stringify(spec),

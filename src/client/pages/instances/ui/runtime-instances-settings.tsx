@@ -11,7 +11,8 @@ import type {
   RuntimeInstancesSnapshot,
   UpdateRuntimeInstanceInput,
 } from "@contracts/contracts.ts";
-import { apiRequest } from "@/shared/api";
+import { apiRequest, useOperationClient } from "@/shared/api";
+import { failedActionButtonProps } from "@/shared/ui/action-error";
 import { RuntimeInstanceActions } from "./runtime-instance-actions.tsx";
 import { runtimeInstanceDetailPath } from "@/shared/routes";
 
@@ -44,6 +45,7 @@ export function RuntimeInstancesSettings({
   onOpenDetail,
   refreshToken,
 }: RuntimeInstancesSettingsProps) {
+  const { getActionErrorDescription } = useOperationClient();
   const [snapshot, setSnapshot] = useState<RuntimeInstancesSnapshot>();
   const [loadError, setLoadError] = useState<string>();
 
@@ -158,6 +160,11 @@ export function RuntimeInstancesSettings({
                             aria-label={`${instance.name} Overseer 사용 준비`}
                             disabled={busy || snapshot.selectionLocked}
                             onClick={() => void onPrepare(instance.name).catch(() => undefined)}
+                            {...failedActionButtonProps(
+                              getActionErrorDescription(
+                                `runtime-instance-prepare-${instance.name}`,
+                              ),
+                            )}
                             size="sm"
                             type="button"
                             variant="outline"
@@ -172,6 +179,9 @@ export function RuntimeInstancesSettings({
                               aria-label={`${instance.name} 인스턴스 중지`}
                               disabled={busy}
                               onClick={() => void onStop(instance.name).catch(() => undefined)}
+                              {...failedActionButtonProps(
+                                getActionErrorDescription(`runtime-instance-stop-${instance.name}`),
+                              )}
                               size="sm"
                               type="button"
                               variant="outline"
@@ -184,6 +194,11 @@ export function RuntimeInstancesSettings({
                               aria-label={`${instance.name} 인스턴스 시작`}
                               disabled={busy}
                               onClick={() => void onStart(instance.name).catch(() => undefined)}
+                              {...failedActionButtonProps(
+                                getActionErrorDescription(
+                                  `runtime-instance-start-${instance.name}`,
+                                ),
+                              )}
                               size="sm"
                               type="button"
                               variant="outline"

@@ -5,7 +5,7 @@ import { Item } from "@opnay/city-ds-react/item";
 import { Skeleton } from "@opnay/city-ds-react/skeleton";
 import { Tooltip } from "@opnay/city-ds-react/tooltip";
 import { ArrowRight, Blocks, Download, Layers, RefreshCw, Server, Terminal } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type {
   DockerCliPluginId,
   DockerCliPluginSnapshot,
@@ -14,6 +14,7 @@ import type {
 } from "@contracts/contracts.ts";
 import { apiRequest } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/date-time";
+import { ActionErrorBanner, failedActionButtonProps } from "@/shared/ui/action-error";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "CLI 도구 상태를 확인하지 못했습니다.";
@@ -31,6 +32,9 @@ function status(tool: DockerCliPluginSummary) {
 }
 
 const icons = { buildx: Blocks, compose: Layers, docker: Terminal, lima: Server };
+
+type SectionAction = "check" | "bulk";
+type ToolAction = "install" | "update";
 
 interface BulkUpdateResult {
   completed: number;
@@ -64,11 +68,17 @@ export function DockerCliPluginsPage({
   refreshToken: string;
 }) {
   const [error, setError] = useState<string>();
-  const [requestError, setRequestError] = useState<string>();
+  const [sectionActionErrors, setSectionActionErrors] = useState<
+    Partial<Record<SectionAction, string>>
+  >({});
+  const [toolActionErrors, setToolActionErrors] = useState<
+    Partial<Record<DockerCliPluginId, { action: ToolAction; message: string }>>
+  >({});
   const [requestRevision, setRequestRevision] = useState(0);
   const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(true);
   const [snapshot, setSnapshot] = useState<DockerCliPluginSnapshot>();
+  const actionErrorDescriptionPrefix = useId();
   const currentOperation = bulkOperation ?? operation;
   const active = currentOperation?.status === "queued" || currentOperation?.status === "running";
   const updateableTools =
@@ -105,15 +115,44 @@ export function DockerCliPluginsPage({
     };
   }, [refreshToken, requestRevision]);
 
-  const start = async (action: () => Promise<unknown>) => {
+  const startSectionAction = async (kind: SectionAction, action: () => Promise<unknown>) => {
     if (disabled) return;
-    setRequestError(undefined);
+    setSectionActionErrors((current) => {
+      const next = { ...current };
+      delete next[kind];
+      return next;
+    });
     onClearBulkResult();
     setPending(true);
     try {
       await action();
     } catch (error) {
-      setRequestError(errorMessage(error));
+      setSectionActionErrors((current) => ({ ...current, [kind]: errorMessage(error) }));
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const startToolAction = async (
+    id: DockerCliPluginId,
+    actionKind: ToolAction,
+    action: () => Promise<unknown>,
+  ) => {
+    if (disabled) return;
+    setToolActionErrors((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    onClearBulkResult();
+    setPending(true);
+    try {
+      await action();
+    } catch (error) {
+      setToolActionErrors((current) => ({
+        ...current,
+        [id]: { action: actionKind, message: errorMessage(error) },
+      }));
     } finally {
       setPending(false);
     }
@@ -152,10 +191,13 @@ export function DockerCliPluginsPage({
         <div className="overseer-cli-tools-header-actions">
           <Button
             disabled={disabled}
-            onClick={() => void start(onCheck)}
+            onClick={() => void startSectionAction("check", onCheck)}
             size="sm"
             type="button"
             variant="outline"
+            {...failedActionButtonProps(
+              sectionActionErrors.check ? `${actionErrorDescriptionPrefix}-check` : undefined,
+            )}
           >
             <RefreshCw
               aria-hidden="true"
@@ -172,10 +214,13 @@ export function DockerCliPluginsPage({
           </Button>
           <Button
             disabled={disabled || updateableTools.length === 0}
-            onClick={() => void start(startBulkUpdate)}
+            onClick={() => void startSectionAction("bulk", startBulkUpdate)}
             size="sm"
             type="button"
             variant="primary"
+            {...failedActionButtonProps(
+              sectionActionErrors.bulk ? `${actionErrorDescriptionPrefix}-bulk` : undefined,
+            )}
           >
             <RefreshCw
               aria-hidden="true"
@@ -186,6 +231,23 @@ export function DockerCliPluginsPage({
           </Button>
         </div>
       </header>
+
+      {sectionActionErrors.check ? (
+        <ActionErrorBanner
+          descriptionId={`${actionErrorDescriptionPrefix}-check`}
+          level={3}
+          message={sectionActionErrors.check}
+          title="업데이트 확인을 시작하지 못했습니다."
+        />
+      ) : null}
+      {sectionActionErrors.bulk ? (
+        <ActionErrorBanner
+          descriptionId={`${actionErrorDescriptionPrefix}-bulk`}
+          level={3}
+          message={sectionActionErrors.bulk}
+          title="전체 업데이트를 시작하지 못했습니다."
+        />
+      ) : null}
 
       {error ? (
         <Alert.Root tone="destructive" appearance="subtle">
@@ -200,12 +262,6 @@ export function DockerCliPluginsPage({
               다시 시도
             </Button>
           </Alert.Action>
-        </Alert.Root>
-      ) : null}
-      {requestError ? (
-        <Alert.Root tone="destructive" appearance="subtle">
-          <Alert.Title level={2}>작업을 시작하지 못했습니다.</Alert.Title>
-          <Alert.Description>{requestError}</Alert.Description>
         </Alert.Root>
       ) : null}
       {currentOperation?.status === "failed" ? (
@@ -303,14 +359,35 @@ export function DockerCliPluginsPage({
             const availabilityReason = !tool.installed
               ? tool.installUnavailableReason
               : tool.updateUnavailableReason;
+            const currentToolAction = canInstall ? "install" : canUpdate ? "update" : undefined;
+            const storedToolActionError = toolActionErrors[tool.id];
+            const toolActionError =
+              storedToolActionError?.action === currentToolAction
+                ? storedToolActionError
+                : undefined;
+            const toolActionErrorDescriptionId = `${actionErrorDescriptionPrefix}-${tool.id}`;
+            const toolActionErrorTitle = toolActionError
+              ? `${tool.label} ${toolActionError.action === "install" ? "설치" : "업데이트"}를 시작하지 못했습니다.`
+              : undefined;
             return (
               <Item.Root
                 appearance="plain"
                 className="overseer-cli-tool"
                 density="compact"
-                render={<section />}
+                render={(sectionProps) => (
+                  <>
+                    <section {...sectionProps} />
+                    {toolActionError ? (
+                      <ActionErrorBanner
+                        descriptionId={toolActionErrorDescriptionId}
+                        level={3}
+                        message={toolActionError.message}
+                        title={toolActionErrorTitle}
+                      />
+                    ) : null}
+                  </>
+                )}
                 aria-labelledby={`cli-tool-${tool.id}`}
-                key={tool.id}
               >
                 <Item.Header className="overseer-cli-tool-header">
                   <Item.Media variant="icon" className="overseer-cli-tool-icon" aria-hidden="true">
@@ -352,9 +429,14 @@ export function DockerCliPluginsPage({
                                 ? { nativeButton: false, render: <a href="/startup" /> }
                                 : {
                                     onClick: () =>
-                                      void start(() =>
-                                        canInstall ? onInstall(tool.id) : onUpdate(tool.id),
+                                      void startToolAction(
+                                        tool.id,
+                                        canInstall ? "install" : "update",
+                                        () => (canInstall ? onInstall(tool.id) : onUpdate(tool.id)),
                                       ),
+                                    ...failedActionButtonProps(
+                                      toolActionError ? toolActionErrorDescriptionId : undefined,
+                                    ),
                                   })}
                             />
                           }

@@ -26,7 +26,7 @@ export function ImagesWorkspace({
   imageView: "id" | "tag";
   setImageView(value: "id" | "tag"): void;
 }) {
-  const { mutate, submitting, targetBusy } = useOperationClient();
+  const { getActionErrorDescription, mutate, submitting, targetBusy } = useOperationClient();
   const resourcePath = getAppLocation(useLocation().pathname);
   const currentDetail = getAppDetailLocation(useLocation().pathname);
   const currentImage =
@@ -41,6 +41,7 @@ export function ImagesWorkspace({
   const pullImage = (image: string, key = "image-pull") =>
     mutate({
       key,
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>("/images/pull", {
           body: JSON.stringify({ image }),
@@ -69,6 +70,7 @@ export function ImagesWorkspace({
       {resourcePath === "/images" && dashboard && runtimeRunning ? (
         <section className="overseer-panel" id="images">
           <ImagesPage
+            errorDescriptionFor={getActionErrorDescription}
             images={dashboard?.images ?? []}
             isBusy={(image) => runtimeBusy || targetBusy("image", image.id)}
             onInspect={(image) => selectResourcePath(imageDetailPath(image.id))}

@@ -21,6 +21,7 @@ export function SettingsWorkspace({
     const { section, ...body } = input;
     return mutate({
       key: `runtime-daemon-configure-${section}`,
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>(`/runtime/engine/configuration/${section}`, {
           body: JSON.stringify(body),

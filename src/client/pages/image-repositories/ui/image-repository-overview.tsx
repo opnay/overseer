@@ -13,7 +13,15 @@ import {
   type ImageRepositoryTagItem,
 } from "@contracts/contracts.ts";
 import { parseImageRepository } from "@contracts/validation.ts";
+import { ActionErrorBanner } from "@/shared/ui/action-error";
 import { TagActions } from "./image-repository-tag-actions.tsx";
+
+export type OverviewActionError = {
+  action: "download" | "favorite";
+  descriptionId: string;
+  message: string;
+  tagName: string;
+};
 
 function repositoryWebPage(repository: string): string | undefined {
   const parsed = parseImageRepository(repository);
@@ -42,6 +50,7 @@ export function ImageRepositoryOverview({
   countUnavailable,
   favoriteBusy,
   isBusy,
+  overviewActionError,
   onCreateContainer,
   onDownload,
   onFavorite,
@@ -56,8 +65,9 @@ export function ImageRepositoryOverview({
   countUnavailable: boolean;
   favoriteBusy: boolean;
   isBusy(reference: string): boolean;
+  overviewActionError?: OverviewActionError;
   onCreateContainer(reference: string): void;
-  onDownload(reference: string): Promise<void>;
+  onDownload(reference: string, tagName: string): Promise<void>;
   onFavorite(tag: ImageRepositoryTagItem): Promise<void>;
   runtimeAvailable: boolean;
 }) {
@@ -152,6 +162,7 @@ export function ImageRepositoryOverview({
             {favorites.map((name) => {
               const tag = { name, favorite: true };
               const reference = `${repository.repository}:${name}`;
+              const error = overviewActionError?.tagName === name ? overviewActionError : undefined;
               return (
                 <Item.Root key={name} appearance="outline" density="compact">
                   <Item.Content>
@@ -159,13 +170,19 @@ export function ImageRepositoryOverview({
                   </Item.Content>
                   <Item.Actions>
                     <TagActions
+                      downloadErrorDescriptionId={
+                        error?.action === "download" ? error.descriptionId : undefined
+                      }
                       favoriteBusy={favoriteBusy}
+                      favoriteErrorDescriptionId={
+                        error?.action === "favorite" ? error.descriptionId : undefined
+                      }
                       favoriteLimitReached={
                         repository.favoriteCount >= IMAGE_REPOSITORY_FAVORITE_LIMIT
                       }
                       imageBusy={isBusy(reference)}
                       onCreateContainer={() => onCreateContainer(reference)}
-                      onDownload={() => onDownload(reference)}
+                      onDownload={() => onDownload(reference, name)}
                       onFavorite={() => onFavorite(tag)}
                       runtimeAvailable={runtimeAvailable}
                       tag={tag}
@@ -176,6 +193,14 @@ export function ImageRepositoryOverview({
             })}
           </Item.Group>
         )}
+        {overviewActionError ? (
+          <ActionErrorBanner
+            descriptionId={overviewActionError.descriptionId}
+            level={3}
+            message={overviewActionError.message}
+            title={`${overviewActionError.tagName} 태그 작업을 완료하지 못했습니다.`}
+          />
+        ) : null}
       </section>
     </>
   );

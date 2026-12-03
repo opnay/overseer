@@ -6,8 +6,11 @@ import {
   IMAGE_REPOSITORY_FAVORITE_LIMIT,
   type ImageRepositoryTagItem,
 } from "@contracts/contracts.ts";
+import { failedActionButtonProps } from "@/shared/ui/action-error";
 
 export function TagActions({
+  downloadErrorDescriptionId,
+  favoriteErrorDescriptionId,
   favoriteBusy,
   favoriteLimitReached,
   imageBusy,
@@ -17,6 +20,8 @@ export function TagActions({
   runtimeAvailable,
   tag,
 }: {
+  downloadErrorDescriptionId?: string;
+  favoriteErrorDescriptionId?: string;
   favoriteBusy: boolean;
   favoriteLimitReached: boolean;
   imageBusy: boolean;
@@ -32,6 +37,7 @@ export function TagActions({
         <Tooltip.Trigger
           render={
             <Button
+              {...failedActionButtonProps(downloadErrorDescriptionId)}
               aria-label={`${tag.name} 이미지 다운로드`}
               disabled={!runtimeAvailable || imageBusy}
               iconOnly
@@ -54,6 +60,7 @@ export function TagActions({
         <Tooltip.Trigger
           render={
             <Button
+              {...failedActionButtonProps(favoriteErrorDescriptionId)}
               aria-label={`${tag.name} ${tag.favorite ? "즐겨찾기 해제" : "즐겨찾기 추가"}`}
               aria-pressed={tag.favorite}
               disabled={favoriteBusy || (!tag.favorite && favoriteLimitReached)}

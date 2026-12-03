@@ -259,7 +259,7 @@ function mockViewport(width: number) {
   );
 }
 
-function renderDockerPluginBulkUpdateApp() {
+function renderDockerPluginBulkUpdateApp(rejectedActions = new Map<string, string>()) {
   const user = userEvent.setup();
   let checked = false;
   let operationHistory: OperationSnapshot[] = [];
@@ -278,6 +278,11 @@ function renderDockerPluginBulkUpdateApp() {
   };
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    const rejection = init?.method === "POST" ? rejectedActions.get(url) : undefined;
+    if (rejection) {
+      rejectedActions.delete(url);
+      return jsonResponse({ error: { code: "plugin_request_failed", message: rejection } }, 503);
+    }
     if (url.endsWith("/api/startup")) return jsonResponse(startupSnapshot());
     if (url.endsWith("/api/operations")) {
       if (omittedOperationOnNextRead) {
@@ -1542,6 +1547,8 @@ describe("App", () => {
 
   it("edits Docker daemon settings without network fields from Engine settings", async () => {
     const user = userEvent.setup();
+    const saveFailure = "Docker Engine 설정 적용 요청이 거부되었습니다.";
+    let saveAttempts = 0;
     const dashboard: DashboardSnapshot = {
       composeProjects: [],
       containers: [],
@@ -1569,6 +1576,12 @@ describe("App", () => {
         return jsonResponse(dockerEngineSnapshot("instance", true));
       }
       if (url.includes("/api/runtime/engine/configuration/") && init?.method === "PATCH") {
+        if (saveAttempts++ === 0) {
+          return jsonResponse(
+            { error: { code: "configuration_failed", message: saveFailure } },
+            409,
+          );
+        }
         return jsonResponse({ operation: accepted }, 202);
       }
       if (url.endsWith("/api/runtime/engine/configuration")) {
@@ -1611,7 +1624,25 @@ describe("App", () => {
     await user.click(screen.getByRole("switch", { name: "컨테이너 실행 유지" }));
     await user.click(screen.getByRole("combobox", { name: "로그 드라이버" }));
     await user.click(await screen.findByRole("option", { name: "로컬" }));
-    await user.click(screen.getByRole("button", { name: "Docker Engine 동작 및 진단 설정 저장" }));
+    const save = screen.getByRole("button", { name: "Docker Engine 동작 및 진단 설정 저장" });
+    await user.click(save);
+
+    const error = await screen.findByRole("alert", {
+      name: "Docker Engine 동작 및 진단 설정을 적용하지 못했습니다.",
+    });
+    expect(
+      screen.getByText("Docker Engine 재시작 동작과 문제 진단 출력을 제어합니다.")
+        .nextElementSibling,
+    ).toBe(error);
+    expect(screen.getAllByText(saveFailure)).toHaveLength(1);
+    expect(save).toHaveAttribute("data-action-error");
+    expect(save).toHaveAccessibleDescription(saveFailure);
+    expect(screen.getByRole("button", { name: "컨테이너 로그 설정 저장" })).not.toHaveAttribute(
+      "data-action-error",
+    );
+    await user.click(save);
+    expect(saveAttempts).toBe(2);
+    expect(error).not.toBeInTheDocument();
 
     await waitFor(() =>
       expect(
@@ -1785,11 +1816,13 @@ describe("App", () => {
       firstRequest.abort(new DOMException("요청 시간이 초과되었습니다.", "TimeoutError"));
     });
 
-    expect(
-      await screen.findByText(
-        "15초 안에 Docker Engine 설정 응답을 받지 못했습니다. VM 상태를 확인한 뒤 다시 시도하십시오.",
-      ),
-    ).toBeInTheDocument();
+    const settings = screen.getByRole("region", { name: "Docker 네트워크 설정" });
+    const readError = await within(settings).findByRole("alert", {
+      name: "Docker Engine 설정을 불러오지 못했습니다.",
+    });
+    expect(readError).toHaveTextContent(
+      "15초 안에 Docker Engine 설정 응답을 받지 못했습니다. VM 상태를 확인한 뒤 다시 시도하십시오.",
+    );
     await user.click(screen.getByRole("button", { name: "다시 시도" }));
 
     expect(await screen.findByLabelText("DNS 서버")).toBeInTheDocument();
@@ -5128,6 +5161,72 @@ describe("App", () => {
     );
   });
 
+  it("places a main table action failure after the page header and describes only the failed button", async () => {
+    const user = userEvent.setup();
+    const message = "컨테이너 시작 요청에 실패했습니다.";
+    const dashboard: DashboardSnapshot = {
+      composeProjects: [],
+      containers: ["worker", "database"].map((name) => ({
+        id: name,
+        image: "alpine:latest",
+        name,
+        ports: "",
+        state: "exited",
+        status: "Exited",
+      })),
+      images: [],
+      networks: [],
+      runtime: { phase: "running", instance: "overseer", message: "정상" },
+      volumes: [],
+    };
+    const rejected = () => jsonResponse({ error: { code: "start_failed", message } }, 503);
+    let attempts = 0;
+    let settleLastAttempt: (() => void) | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const path = String(input);
+        if (path === "/api/startup") return jsonResponse(startupSnapshot());
+        if (path === "/api/operations") return jsonResponse({ operations: [] });
+        if (path === "/api/containers/worker/actions/start" && init?.method === "POST") {
+          attempts += 1;
+          if (attempts === 1) return rejected();
+          return new Promise<Response>((resolve) => {
+            settleLastAttempt = () => resolve(rejected());
+          });
+        }
+        return jsonResponse(dashboard);
+      }),
+    );
+    window.history.replaceState(null, "", "/containers");
+    render(<App />);
+
+    const header = (await screen.findByRole("heading", { name: "컨테이너", level: 1 })).closest(
+      "section",
+    );
+    const worker = await screen.findByRole("button", { name: "worker 시작" });
+    const database = screen.getByRole("button", { name: "database 시작" });
+    await user.click(worker);
+
+    const banner = await screen.findByRole("alert", { name: "작업을 완료하지 못했습니다." });
+    expect(header?.nextElementSibling).toBe(banner);
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    expect(worker).toHaveAttribute("data-action-error");
+    expect(worker).toHaveAccessibleDescription(message);
+    expect(database).not.toHaveAttribute("data-action-error");
+
+    await user.click(worker);
+    expect(attempts).toBe(2);
+    expect(banner).not.toBeInTheDocument();
+    expect(worker).not.toHaveAttribute("data-action-error");
+    act(() =>
+      window.dispatchEvent(new CustomEvent("overseer:navigate", { detail: { path: "/networks" } })),
+    );
+    await screen.findByRole("heading", { name: "네트워크", level: 1 });
+    await act(async () => settleLastAttempt?.());
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
   it("renders a recoverable API failure", async () => {
     vi.stubGlobal(
       "fetch",
@@ -5576,6 +5675,45 @@ describe("App", () => {
     expect(installRequests).toEqual([]);
     await waitFor(() => expect(bulkButton).toBeDisabled());
     expect(screen.getByText("업데이트할 도구가 없습니다.")).toBeInTheDocument();
+  });
+
+  it("shows CLI section and item action failures beside their respective controls", async () => {
+    const sectionFailure = "업데이트 확인 요청을 접수하지 못했습니다.";
+    const itemFailure = "Buildx 업데이트 요청을 접수하지 못했습니다.";
+    const { user } = renderDockerPluginBulkUpdateApp(
+      new Map([
+        ["/api/docker-cli/plugins/updates/check", sectionFailure],
+        ["/api/docker-cli/plugins/buildx/update", itemFailure],
+      ]),
+    );
+    await screen.findByRole("list", { name: "Docker CLI 도구 목록" });
+    const check = screen.getByRole("button", { name: "업데이트 확인" });
+    const bulk = screen.getByRole("button", { name: "전체 업데이트" });
+    await user.click(check);
+
+    const sectionError = (await screen.findByText(sectionFailure)).closest('[role="alert"]');
+    expect(sectionError).not.toBeNull();
+    expect(check.closest("header")?.nextElementSibling).toBe(sectionError);
+    expect(screen.getAllByText(sectionFailure)).toHaveLength(1);
+    expect(check).toHaveAttribute("data-action-error");
+    expect(check).toHaveAccessibleDescription(sectionFailure);
+    expect(bulk).not.toHaveAttribute("data-action-error");
+
+    await user.click(check);
+    expect(sectionError).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Docker Buildx 업데이트" }));
+
+    const itemError = (await screen.findByText(itemFailure)).closest('[role="alert"]');
+    const buildx = screen.getByRole("region", { name: "Docker Buildx" });
+    const update = within(buildx).getByRole("button", { name: "Docker Buildx 업데이트" });
+    expect(itemError).not.toBeNull();
+    expect(buildx.nextElementSibling).toBe(itemError);
+    expect(screen.getAllByText(itemFailure)).toHaveLength(1);
+    expect(update).toHaveAttribute("data-action-error");
+    expect(update).toHaveAccessibleDescription(itemFailure);
+    expect(check).not.toHaveAttribute("data-action-error");
+    await user.click(update);
+    expect(itemError).not.toBeInTheDocument();
   });
 
   it("continues a CLI bulk update after navigating away from the page", async () => {

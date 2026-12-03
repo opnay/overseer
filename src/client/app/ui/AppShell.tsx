@@ -1,3 +1,4 @@
+import { ActionErrorBanner } from "@/shared/ui/action-error";
 import { PageHeaderSlotsProvider } from "@/shared/ui/page-header-slots";
 import { WorkspaceNavigationProvider } from "@/shared/ui/sectioned-workspace";
 import type { ImageRepositoryDetail } from "@contracts/contracts.ts";
@@ -13,8 +14,15 @@ const ContainerLauncher = lazy(() =>
   import("@/pages/containers").then((module) => ({ default: module.ContainerLauncher })),
 );
 export function AppShell() {
-  const { dashboard, operations, resourcePath, navigationSearch, selectNavigationHref } =
-    useAppSession();
+  const {
+    dashboard,
+    operations,
+    operationError,
+    operationErrorDescriptionId,
+    resourcePath,
+    navigationSearch,
+    selectNavigationHref,
+  } = useAppSession();
 
   const navigationMode = useNavigationMode();
   const [runContainerImage, setRunContainerImage] = useState<string>();
@@ -63,6 +71,12 @@ export function AppShell() {
             <main className="overseer-main" id="main-content">
               {!isBuildAnalysis ? (
                 <PageHeader {...presentation} navigationMode={navigationMode} />
+              ) : null}
+              {operationError !== undefined ? (
+                <ActionErrorBanner
+                  descriptionId={operationErrorDescriptionId}
+                  message={operationError}
+                />
               ) : null}
 
               <RuntimeFeedback />

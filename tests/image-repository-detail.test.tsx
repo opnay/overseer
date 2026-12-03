@@ -50,6 +50,7 @@ it("shows Official only for repository rows classified by the API", async () => 
   );
   render(
     <ImageRepositoriesPage
+      getActionErrorDescription={() => undefined}
       isBusy={() => false}
       onInspect={vi.fn()}
       onRemove={vi.fn()}
@@ -161,6 +162,69 @@ it("requests tag sorting, resets pages, and reloads favorites without search con
   expect(screen.getByText("전체 26개 · 1 / 2페이지")).toBeInTheDocument();
 
   expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+});
+
+it("places a favorites action failure below the independent list and links the failed button", async () => {
+  const user = userEvent.setup();
+  const message = "즐겨찾기 변경 요청을 접수하지 못했습니다.";
+  const repository = {
+    id: "repository-id",
+    repository: "ghcr.io/opnay/overseer",
+    createdAt: "2026-11-06T00:00:00Z",
+    favoriteCount: 2,
+    favoriteTags: ["v1", "v2"],
+  };
+  let attempts = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const { pathname } = new URL(String(input), "http://localhost");
+      if (pathname.endsWith("/metadata")) return Response.json({ metadata: {} });
+      if (pathname.endsWith("/tags")) {
+        return Response.json({
+          tags: { count: 0, totalCount: 0, page: 1, pageSize: 25, tags: [] },
+        });
+      }
+      if (init?.method === "PATCH") {
+        attempts += 1;
+        if (attempts === 1) {
+          return Response.json({ error: { code: "favorite_failed", message } }, { status: 503 });
+        }
+        return Response.json({ tag: { name: "v1", favorite: false } });
+      }
+      return Response.json({ repository });
+    }),
+  );
+  window.history.replaceState(null, "", "/image-repositories/repository-id");
+  render(
+    <DetailTestShell>
+      <ImageRepositoryDetailPage
+        id={repository.id}
+        isBusy={() => false}
+        onCreateContainer={vi.fn()}
+        onDownload={vi.fn()}
+        onRepositoryChange={vi.fn()}
+        refreshToken="initial"
+        runtimeAvailable
+      />
+    </DetailTestShell>,
+  );
+
+  const list = await screen.findByRole("list", {
+    name: "ghcr.io/opnay/overseer 즐겨찾기 태그 목록",
+  });
+  const favorite = within(list).getByRole("button", { name: "v1 즐겨찾기 해제" });
+  await user.click(favorite);
+  const alert = await screen.findByRole("alert", { name: "v1 태그 작업을 완료하지 못했습니다." });
+  expect(list.nextElementSibling).toBe(alert);
+  expect(favorite).toHaveAttribute("data-action-error");
+  expect(favorite).toHaveAccessibleDescription(message);
+  expect(within(list).getByRole("button", { name: "v2 즐겨찾기 해제" })).not.toHaveAttribute(
+    "data-action-error",
+  );
+  await user.click(favorite);
+  expect(alert).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "v1 즐겨찾기 해제" })).not.toBeInTheDocument();
 });
 
 it("defaults Docker Hub to latest dates and resets pagination when changing date direction", async () => {

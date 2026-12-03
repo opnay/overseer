@@ -8,6 +8,7 @@ import { Field } from "@opnay/city-ds-react/field";
 import { Input } from "@opnay/city-ds-react/input";
 import { Skeleton } from "@opnay/city-ds-react/skeleton";
 import { Table } from "@opnay/city-ds-react/table";
+import { Tooltip } from "@opnay/city-ds-react/tooltip";
 import { Cloud, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { AddImageRepositoryInput, ImageRepositorySummary } from "@contracts/contracts.ts";
@@ -16,6 +17,7 @@ import { ApiRequestError, apiRequest } from "@/shared/api";
 import { formatDateTime } from "@/shared/lib/date-time";
 import { followLink } from "@/shared/lib/follow-link";
 import { imageRepositoryDetailPath } from "@/shared/routes";
+import { failedActionButtonProps } from "@/shared/ui/action-error";
 import { ConfirmAction } from "@/shared/ui/confirm-action";
 
 function errorMessage(error: unknown): string {
@@ -110,12 +112,14 @@ export function AddImageRepositoryDialog({
 }
 
 export function ImageRepositoriesPage({
+  getActionErrorDescription,
   isBusy,
   onInspect,
   onRemove,
   onSync,
   refreshToken,
 }: {
+  getActionErrorDescription(key: string): string | undefined;
   isBusy(repository: ImageRepositorySummary): boolean;
   onInspect(repository: ImageRepositorySummary): void;
   onRemove(repository: ImageRepositorySummary): Promise<void>;
@@ -211,23 +215,40 @@ export function ImageRepositoriesPage({
                   </Table.Cell>
                   <Table.Cell>
                     <div className="overseer-row-actions">
-                      <Button
-                        aria-label={`${repository.repository} 동기화`}
-                        disabled={isBusy(repository)}
-                        iconOnly
-                        onClick={() => void onSync(repository).catch(() => undefined)}
-                        size="sm"
-                        variant="ghost"
-                      >
-                        <RefreshCw aria-hidden="true" size={14} />
-                      </Button>
+                      <Tooltip.Root>
+                        <Tooltip.Trigger
+                          render={
+                            <Button
+                              {...failedActionButtonProps(
+                                getActionErrorDescription(`image-repository-sync-${repository.id}`),
+                              )}
+                              aria-label={`${repository.repository} 동기화`}
+                              disabled={isBusy(repository)}
+                              iconOnly
+                              onClick={() => void onSync(repository).catch(() => undefined)}
+                              size="sm"
+                              variant="ghost"
+                            />
+                          }
+                        >
+                          <RefreshCw aria-hidden="true" size={14} />
+                        </Tooltip.Trigger>
+                        <Tooltip.Portal>
+                          <Tooltip.Positioner side="top" sideOffset={6}>
+                            <Tooltip.Popup>저장소 동기화</Tooltip.Popup>
+                          </Tooltip.Positioner>
+                        </Tooltip.Portal>
+                      </Tooltip.Root>
                       <ConfirmAction
                         actionLabel="저장소 제거"
                         ariaLabel={`${repository.repository} 저장소 제거`}
                         disabled={isBusy(repository)}
                         description="Overseer의 등록 정보만 제거하며 원격 저장소의 이미지는 변경하지 않습니다."
+                        errorDescriptionId={getActionErrorDescription(
+                          `image-repository-remove-${repository.id}`,
+                        )}
                         iconOnly
-                        onConfirm={() => onRemove(repository)}
+                        onConfirm={() => void onRemove(repository).catch(() => undefined)}
                         title={`${repository.repository} 저장소를 제거하시겠습니까?`}
                       >
                         <Trash2 aria-hidden="true" size={14} />
