@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.mocked(api.checkAppUpdate).mockResolvedValue({
     currentVersion: "0.0.1",
     version: "0.0.2",
-    notes: "수정 내용",
+    notes: "## 수정 내용\n- 버그 수정",
   });
 });
 
@@ -35,9 +35,10 @@ describe("업데이트 관리", () => {
     await userEvent.click(screen.getByRole("button", { name: "업데이트 확인" }));
     expect(await screen.findByText("최신 버전입니다.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "업데이트 설치" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "자세히" })).not.toBeInTheDocument();
   });
 
-  it("설치는 별도 선택으로 시작하며 진행률과 재시작 상태를 표시합니다", async () => {
+  it("해당 릴리즈를 연결하고 설치 진행률과 재시작 상태를 표시합니다", async () => {
     let progress: ((value: api.AppUpdateProgress) => void) | undefined;
     let finish: (() => void) | undefined;
     vi.mocked(api.installAppUpdate).mockImplementation((callback) => {
@@ -48,7 +49,14 @@ describe("업데이트 관리", () => {
     });
     render(<AppUpdateSettings />);
     await userEvent.click(screen.getByRole("button", { name: "업데이트 확인" }));
-    expect(await screen.findByText("수정 내용")).toBeInTheDocument();
+    expect(await screen.findByText("새 버전 0.0.2을 설치할 수 있습니다.")).toBeInTheDocument();
+    const details = screen.getByRole("link", { name: "자세히" });
+    expect(details).toHaveAttribute(
+      "href",
+      "https://github.com/opnay/overseer/releases/tag/v0.0.2",
+    );
+    expect(details).toHaveAttribute("target", "_blank");
+    expect(screen.queryByText(/수정 내용/)).not.toBeInTheDocument();
     expect(api.installAppUpdate).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "업데이트 설치" }));
     expect(screen.getByRole("button", { name: "업데이트 확인" })).toBeDisabled();
@@ -82,6 +90,7 @@ describe("업데이트 관리", () => {
     vi.mocked(api.supportsAppUpdates).mockReturnValue(false);
     render(<AppUpdateSettings />);
     expect(screen.getByRole("button", { name: "업데이트 확인" })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: "자세히" })).not.toBeInTheDocument();
     expect(api.readAppVersion).not.toHaveBeenCalled();
     expect(api.checkAppUpdate).not.toHaveBeenCalled();
   });
