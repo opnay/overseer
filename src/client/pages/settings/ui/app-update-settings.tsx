@@ -2,7 +2,7 @@ import { Alert } from "@opnay/city-ds-react/alert";
 import { Button } from "@opnay/city-ds-react/button";
 import { Item } from "@opnay/city-ds-react/item";
 import { Progress } from "@opnay/city-ds-react/progress";
-import { Download } from "lucide-react";
+import { Download, ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   checkAppUpdate,
@@ -73,6 +73,10 @@ export function AppUpdateSettings() {
     progress?.state === "downloading" && progress.total
       ? Math.min(100, Math.round((progress.downloaded / progress.total) * 100))
       : null;
+  const updateVersion = result?.version;
+  const releaseUrl = updateVersion
+    ? `https://github.com/opnay/overseer/releases/tag/v${encodeURIComponent(updateVersion)}`
+    : undefined;
   const progressLabel =
     progress?.state === "installing"
       ? "업데이트 서명을 확인하고 설치하고 있습니다."
@@ -107,13 +111,8 @@ export function AppUpdateSettings() {
             : "업데이트는 설치한 데스크톱 앱에서 사용할 수 있습니다."}
         </Item.Description>
         <div aria-live="polite" className="flex flex-col gap-3">
-          {result?.version ? (
-            <>
-              <p>새 버전 {result.version}을 설치할 수 있습니다.</p>
-              {result.notes ? (
-                <p className="whitespace-pre-wrap text-city-muted-foreground">{result.notes}</p>
-              ) : null}
-            </>
+          {updateVersion ? (
+            <p>새 버전 {updateVersion}을 설치할 수 있습니다.</p>
           ) : result ? (
             <p>최신 버전입니다.</p>
           ) : null}
@@ -146,10 +145,21 @@ export function AppUpdateSettings() {
         >
           {phase === "checking" ? "업데이트 확인 중…" : "업데이트 확인"}
         </Button>
-        {result?.version ? (
-          <Button disabled={phase !== "idle"} onClick={() => void install()}>
-            {phase === "installing" ? "업데이트 중…" : "업데이트 설치"}
-          </Button>
+        {releaseUrl ? (
+          <>
+            <Button
+              nativeButton={false}
+              render={<a href={releaseUrl} rel="noreferrer" target="_blank" />}
+              role="link"
+              variant="outline"
+            >
+              <ExternalLink aria-hidden="true" size={14} />
+              자세히
+            </Button>
+            <Button disabled={phase !== "idle"} onClick={() => void install()}>
+              {phase === "installing" ? "업데이트 중…" : "업데이트 설치"}
+            </Button>
+          </>
         ) : null}
       </Item.Actions>
     </Item.Root>
