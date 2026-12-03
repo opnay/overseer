@@ -23,7 +23,7 @@ export function VolumesWorkspace({
   runtimeBusy: boolean;
   refreshToken: string;
 }) {
-  const { mutate, submitting, targetBusy } = useOperationClient();
+  const { getActionErrorDescription, mutate, submitting, targetBusy } = useOperationClient();
   const resourcePath = getAppLocation(useLocation().pathname);
   const currentDetail = getAppDetailLocation(useLocation().pathname);
   const detailRefreshToken = refreshToken;
@@ -44,6 +44,7 @@ export function VolumesWorkspace({
             onSubmit={(name) =>
               mutate({
                 key: "volume-create",
+                reportError: false,
                 request: () =>
                   apiRequest<OperationAccepted>("/volumes", {
                     body: JSON.stringify({ name }),
@@ -60,6 +61,7 @@ export function VolumesWorkspace({
       ) : null}
       {resourcePath === "/volumes" && dashboard && runtimeRunning ? (
         <VolumesPage
+          errorDescriptionFor={getActionErrorDescription}
           isBusy={(volume) => runtimeBusy || targetBusy("volume", volume.name)}
           onRemove={(volume) =>
             void mutate({

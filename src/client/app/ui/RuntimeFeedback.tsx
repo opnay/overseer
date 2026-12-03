@@ -1,5 +1,6 @@
 import { apiRequest, useOperationClient } from "@/shared/api";
 import { APP_OPERATION_ROUTES, getAppRoute } from "@/shared/routes";
+import { failedActionButtonProps } from "@/shared/ui/action-error";
 import type { OperationAccepted } from "@contracts/contracts.ts";
 import { Alert } from "@opnay/city-ds-react/alert";
 import { Button } from "@opnay/city-ds-react/button";
@@ -11,7 +12,7 @@ export function RuntimeFeedback() {
   const {
     dashboard,
     loadError,
-    operationError,
+    operationsLoadError,
     startupError,
     resourcePath,
     refresh,
@@ -19,7 +20,7 @@ export function RuntimeFeedback() {
     selectResourcePath,
     mutate,
   } = useAppSession();
-  const { targetBusy } = useOperationClient();
+  const { getActionErrorDescription, targetBusy } = useOperationClient();
   const runtime = dashboard?.runtime;
   const runtimeStatus = runtime ? runtimePresentation[runtime.phase] : runtimePresentation.error;
   const runtimeRunning = runtime?.phase === "running";
@@ -48,10 +49,10 @@ export function RuntimeFeedback() {
         </Alert.Root>
       ) : null}
 
-      {operationError ? (
+      {operationsLoadError ? (
         <Alert.Root appearance="subtle" tone="destructive">
           <Alert.Title level={2}>작업을 완료하지 못했습니다.</Alert.Title>
-          <Alert.Description>{operationError}</Alert.Description>
+          <Alert.Description>{operationsLoadError}</Alert.Description>
         </Alert.Root>
       ) : null}
 
@@ -131,6 +132,7 @@ export function RuntimeFeedback() {
             </EmptyState.Description>
             <EmptyState.Actions>
               <Button
+                {...failedActionButtonProps(getActionErrorDescription("startup-install-compose"))}
                 disabled={targetBusy("startup", "compose")}
                 onClick={() => void installCompose().catch(() => undefined)}
                 size="sm"

@@ -2,6 +2,7 @@ import { AlertDialog } from "@opnay/city-ds-react/alert-dialog";
 import { Button } from "@opnay/city-ds-react/button";
 import { Tooltip } from "@opnay/city-ds-react/tooltip";
 import type { ReactNode } from "react";
+import { failedActionButtonProps } from "@/shared/ui/action-error";
 
 export function ConfirmAction({
   actionLabel,
@@ -9,6 +10,7 @@ export function ConfirmAction({
   children,
   description,
   disabled,
+  errorDescriptionId,
   iconOnly = false,
   onConfirm,
   title,
@@ -18,6 +20,7 @@ export function ConfirmAction({
   children: ReactNode;
   description: string;
   disabled?: boolean;
+  errorDescriptionId?: string;
   iconOnly?: boolean;
   onConfirm: () => void;
   title: string;
@@ -25,7 +28,15 @@ export function ConfirmAction({
   const trigger = (
     <AlertDialog.Trigger
       disabled={disabled}
-      render={<Button aria-label={ariaLabel} iconOnly={iconOnly} size="sm" variant="ghost" />}
+      render={
+        <Button
+          {...failedActionButtonProps(errorDescriptionId)}
+          aria-label={ariaLabel}
+          iconOnly={iconOnly}
+          size="sm"
+          variant="ghost"
+        />
+      }
     >
       {children}
     </AlertDialog.Trigger>

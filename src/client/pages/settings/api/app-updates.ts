@@ -15,8 +15,13 @@ export type AppUpdateProgress =
 export const supportsAppUpdates = isTauri;
 export const readAppVersion = getVersion;
 
+let checkInProgress: Promise<AppUpdateCheck> | undefined;
+
 export function checkAppUpdate(): Promise<AppUpdateCheck> {
-  return invoke("check_app_update");
+  checkInProgress ??= invoke<AppUpdateCheck>("check_app_update").finally(() => {
+    checkInProgress = undefined;
+  });
+  return checkInProgress;
 }
 
 export function installAppUpdate(onProgress: (progress: AppUpdateProgress) => void): Promise<void> {

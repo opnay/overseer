@@ -16,6 +16,7 @@ import type {
   UpdateDockerDaemonConfigurationSectionInput,
 } from "@contracts/contracts.ts";
 import { apiRequest } from "@/shared/api";
+import { ActionErrorBanner, failedActionButtonProps } from "@/shared/ui/action-error";
 import {
   dockerDaemonConfigurationToForm,
   dockerDaemonConfigurationFormSection,
@@ -44,11 +45,35 @@ const sectionLabels: Record<DockerDaemonConfigurationSection, string> = {
   transfer: "전송",
 };
 
+type SectionError = {
+  message: string;
+  section: DockerDaemonConfigurationSection;
+};
+
 const DOCKER_DAEMON_CONFIGURATION_TIMEOUT_MS = 15_000;
 
 function isTimeoutError(error: unknown) {
   return (
     typeof error === "object" && error !== null && "name" in error && error.name === "TimeoutError"
+  );
+}
+
+function SectionErrorBanner({
+  descriptionId,
+  error,
+  section,
+}: {
+  descriptionId: string;
+  error?: SectionError;
+  section: DockerDaemonConfigurationSection;
+}) {
+  if (error?.section !== section) return null;
+  return (
+    <ActionErrorBanner
+      descriptionId={descriptionId}
+      message={error.message}
+      title={`${sectionLabels[section]} 설정을 적용하지 못했습니다.`}
+    />
   );
 }
 
@@ -87,14 +112,16 @@ function SettingSwitch({
 
 function SectionActions({
   busy,
-  error,
+  errorDescriptionId,
+  failed,
   onReset,
   onSave,
   pending,
   section,
 }: {
   busy: boolean;
-  error?: string;
+  errorDescriptionId: string;
+  failed: boolean;
   onReset(): void;
   onSave(): void;
   pending: boolean;
@@ -102,38 +129,31 @@ function SectionActions({
 }) {
   const label = sectionLabels[section];
   return (
-    <>
-      {error ? (
-        <Alert.Root tone="destructive">
-          <Alert.Title level={2}>{label} 설정을 적용하지 못했습니다.</Alert.Title>
-          <Alert.Description>{error}</Alert.Description>
-        </Alert.Root>
-      ) : null}
-      <div className="overseer-daemon-section-actions">
-        <Button
-          aria-label={`${label} 설정 초기화`}
-          disabled={busy}
-          onClick={onReset}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          <RotateCcw aria-hidden="true" size={14} />
-          초기화
-        </Button>
-        <Button
-          aria-label={`${label} 설정 저장`}
-          disabled={busy}
-          onClick={onSave}
-          size="sm"
-          type="button"
-          variant="primary"
-        >
-          <Save aria-hidden="true" size={14} />
-          {pending ? "저장 중…" : "저장"}
-        </Button>
-      </div>
-    </>
+    <div className="overseer-daemon-section-actions">
+      <Button
+        aria-label={`${label} 설정 초기화`}
+        disabled={busy}
+        onClick={onReset}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        <RotateCcw aria-hidden="true" size={14} />
+        초기화
+      </Button>
+      <Button
+        {...failedActionButtonProps(failed ? errorDescriptionId : undefined)}
+        aria-label={`${label} 설정 저장`}
+        disabled={busy}
+        onClick={onSave}
+        size="sm"
+        type="button"
+        variant="primary"
+      >
+        <Save aria-hidden="true" size={14} />
+        {pending ? "저장 중…" : "저장"}
+      </Button>
+    </div>
   );
 }
 
@@ -148,13 +168,21 @@ export function DockerDaemonSettings({
   const [errors, setErrors] = useState<DockerDaemonConfigurationErrors>({});
   const [loadError, setLoadError] = useState<string>();
   const [pendingSection, setPendingSection] = useState<DockerDaemonConfigurationSection>();
-  const [sectionError, setSectionError] = useState<{
-    message: string;
-    section: DockerDaemonConfigurationSection;
-  }>();
+  const [sectionError, setSectionError] = useState<SectionError>();
+  const errorDescriptionId = useId();
   const dirtySections = useRef(new Set<DockerDaemonConfigurationSection>());
+  const saveEpoch = useRef(0);
   const networkMode = mode === "network";
   const controlsBusy = busy || pendingSection !== undefined;
+
+  useEffect(() => {
+    setSectionError(undefined);
+    setPendingSection(undefined);
+    saveEpoch.current += 1;
+    return () => {
+      saveEpoch.current += 1;
+    };
+  }, [mode]);
 
   const load = useCallback(async () => {
     setLoadError(undefined);
@@ -197,21 +225,26 @@ export function DockerDaemonSettings({
 
   const apply = async (section: DockerDaemonConfigurationSection) => {
     if (!form || !snapshot?.available) return;
+    setSectionError(undefined);
     const result = validateDockerDaemonConfigurationSection(form, section);
     setErrors(result.errors);
     if (!result.input) return;
-    setSectionError(undefined);
+    const attemptEpoch = ++saveEpoch.current;
     setPendingSection(section);
     try {
       await onApply(result.input);
       dirtySections.current.delete(section);
     } catch (error) {
-      setSectionError({
-        message: error instanceof Error ? error.message : "설정을 적용하지 못했습니다.",
-        section,
-      });
+      if (attemptEpoch === saveEpoch.current) {
+        setSectionError({
+          message: error instanceof Error ? error.message : "설정을 적용하지 못했습니다.",
+          section,
+        });
+      }
     } finally {
-      setPendingSection(undefined);
+      if (attemptEpoch === saveEpoch.current) {
+        setPendingSection(undefined);
+      }
     }
   };
 
@@ -271,6 +304,11 @@ export function DockerDaemonSettings({
                 <Fieldset.Description className="overseer-daemon-section-description">
                   Docker Engine 재시작 동작과 문제 진단 출력을 제어합니다.
                 </Fieldset.Description>
+                <SectionErrorBanner
+                  descriptionId={errorDescriptionId}
+                  error={sectionError}
+                  section="stability"
+                />
                 <Fieldset.Content className="overseer-daemon-switch-grid">
                   <SettingSwitch
                     checked={form.liveRestore}
@@ -287,7 +325,8 @@ export function DockerDaemonSettings({
                 </Fieldset.Content>
                 <SectionActions
                   busy={controlsBusy}
-                  error={sectionError?.section === "stability" ? sectionError.message : undefined}
+                  errorDescriptionId={errorDescriptionId}
+                  failed={sectionError?.section === "stability"}
                   onReset={() => reset("stability")}
                   onSave={() => void apply("stability")}
                   pending={pendingSection === "stability"}
@@ -302,6 +341,11 @@ export function DockerDaemonSettings({
                 <Fieldset.Description className="overseer-daemon-section-description">
                   변경값은 새로 만드는 컨테이너부터 적용됩니다.
                 </Fieldset.Description>
+                <SectionErrorBanner
+                  descriptionId={errorDescriptionId}
+                  error={sectionError}
+                  section="logging"
+                />
                 <Fieldset.Content className="overseer-daemon-log-grid">
                   <Field.Root>
                     <Field.Label>로그 드라이버</Field.Label>
@@ -356,7 +400,8 @@ export function DockerDaemonSettings({
                 </Fieldset.Content>
                 <SectionActions
                   busy={controlsBusy}
-                  error={sectionError?.section === "logging" ? sectionError.message : undefined}
+                  errorDescriptionId={errorDescriptionId}
+                  failed={sectionError?.section === "logging"}
                   onReset={() => reset("logging")}
                   onSave={() => void apply("logging")}
                   pending={pendingSection === "logging"}
@@ -375,6 +420,11 @@ export function DockerDaemonSettings({
                 <Fieldset.Description className="overseer-daemon-section-description">
                   DNS는 컨테이너 전체에, 주소 풀은 새 네트워크부터 적용됩니다.
                 </Fieldset.Description>
+                <SectionErrorBanner
+                  descriptionId={errorDescriptionId}
+                  error={sectionError}
+                  section="network"
+                />
                 <Fieldset.Content className="overseer-settings-grid">
                   <Field.Root>
                     <Field.Label>DNS 서버</Field.Label>
@@ -420,7 +470,8 @@ export function DockerDaemonSettings({
                 </Fieldset.Content>
                 <SectionActions
                   busy={controlsBusy}
-                  error={sectionError?.section === "network" ? sectionError.message : undefined}
+                  errorDescriptionId={errorDescriptionId}
+                  failed={sectionError?.section === "network"}
                   onReset={() => reset("network")}
                   onSave={() => void apply("network")}
                   pending={pendingSection === "network"}
@@ -434,6 +485,11 @@ export function DockerDaemonSettings({
                 <Fieldset.Description className="overseer-daemon-section-description">
                   이미지 다운로드 경로와 신뢰할 수 없는 레지스트리 예외를 관리합니다.
                 </Fieldset.Description>
+                <SectionErrorBanner
+                  descriptionId={errorDescriptionId}
+                  error={sectionError}
+                  section="registry"
+                />
                 <Fieldset.Content className="overseer-settings-grid">
                   <Field.Root>
                     <Field.Label>레지스트리 미러</Field.Label>
@@ -464,7 +520,8 @@ export function DockerDaemonSettings({
                 </Fieldset.Content>
                 <SectionActions
                   busy={controlsBusy}
-                  error={sectionError?.section === "registry" ? sectionError.message : undefined}
+                  errorDescriptionId={errorDescriptionId}
+                  failed={sectionError?.section === "registry"}
                   onReset={() => reset("registry")}
                   onSave={() => void apply("registry")}
                   pending={pendingSection === "registry"}
@@ -478,6 +535,11 @@ export function DockerDaemonSettings({
                   이미지 받기·올리기 등 Docker Engine의 외부 통신에 사용합니다. 인증 정보가 포함되면
                   VM 설정 파일에 그대로 저장됩니다.
                 </Fieldset.Description>
+                <SectionErrorBanner
+                  descriptionId={errorDescriptionId}
+                  error={sectionError}
+                  section="proxy"
+                />
                 <Fieldset.Content className="overseer-daemon-proxy-grid">
                   <Field.Root>
                     <Field.Label>HTTP 프록시</Field.Label>
@@ -513,7 +575,8 @@ export function DockerDaemonSettings({
                 </Fieldset.Content>
                 <SectionActions
                   busy={controlsBusy}
-                  error={sectionError?.section === "proxy" ? sectionError.message : undefined}
+                  errorDescriptionId={errorDescriptionId}
+                  failed={sectionError?.section === "proxy"}
                   onReset={() => reset("proxy")}
                   onSave={() => void apply("proxy")}
                   pending={pendingSection === "proxy"}
@@ -530,6 +593,11 @@ export function DockerDaemonSettings({
                 <Fieldset.Description className="overseer-daemon-section-description">
                   동시에 처리할 이미지 레이어 수를 제한합니다.
                 </Fieldset.Description>
+                <SectionErrorBanner
+                  descriptionId={errorDescriptionId}
+                  error={sectionError}
+                  section="transfer"
+                />
                 <Fieldset.Content className="overseer-settings-grid">
                   <DockerEngineNumberSetting
                     description="0은 제한 없음"
@@ -550,7 +618,8 @@ export function DockerDaemonSettings({
                 </Fieldset.Content>
                 <SectionActions
                   busy={controlsBusy}
-                  error={sectionError?.section === "transfer" ? sectionError.message : undefined}
+                  errorDescriptionId={errorDescriptionId}
+                  failed={sectionError?.section === "transfer"}
                   onReset={() => reset("transfer")}
                   onSave={() => void apply("transfer")}
                   pending={pendingSection === "transfer"}
@@ -569,6 +638,11 @@ export function DockerDaemonSettings({
                         추가 daemon.json 설정
                       </Accordion.Trigger>
                     </Accordion.Header>
+                    <SectionErrorBanner
+                      descriptionId={errorDescriptionId}
+                      error={sectionError}
+                      section="advanced"
+                    />
                     <Accordion.Panel>
                       <Field.Root invalid={Boolean(errors.additionalJson)}>
                         <Field.Label>추가 JSON</Field.Label>
@@ -587,9 +661,8 @@ export function DockerDaemonSettings({
                       </Field.Root>
                       <SectionActions
                         busy={controlsBusy}
-                        error={
-                          sectionError?.section === "advanced" ? sectionError.message : undefined
-                        }
+                        errorDescriptionId={errorDescriptionId}
+                        failed={sectionError?.section === "advanced"}
                         onReset={() => reset("advanced")}
                         onSave={() => void apply("advanced")}
                         pending={pendingSection === "advanced"}

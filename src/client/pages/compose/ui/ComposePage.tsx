@@ -14,6 +14,7 @@ import type {
 } from "@contracts/contracts.ts";
 import { followLink } from "@/shared/lib/follow-link";
 import { composeProjectDetailPath } from "@/shared/routes";
+import { failedActionButtonProps } from "@/shared/ui/action-error";
 import {
   composeFileName,
   composeIsRunning,
@@ -30,11 +31,13 @@ const ComposeProjectActions = lazy(() =>
 function IconAction({
   children,
   disabled,
+  errorDescriptionId,
   label,
   onClick,
 }: {
   children: ReactNode;
   disabled: boolean;
+  errorDescriptionId?: string;
   label: string;
   onClick(): void;
 }) {
@@ -43,6 +46,7 @@ function IconAction({
       <Tooltip.Trigger
         render={
           <Button
+            {...failedActionButtonProps(errorDescriptionId)}
             aria-label={label}
             disabled={disabled}
             iconOnly
@@ -64,6 +68,7 @@ function IconAction({
 }
 
 export function ComposePage({
+  errorDescriptionFor,
   isBusy,
   onAction,
   onBuilderRemove,
@@ -75,6 +80,7 @@ export function ComposePage({
   onRemoteUpdate,
   projects,
 }: {
+  errorDescriptionFor: (key: string) => string | undefined;
   isBusy: (project: ComposeProjectSummary) => boolean;
   onAction: (project: ComposeProjectSummary, action: ComposeProjectAction) => Promise<void>;
   onBuilderRemove: (project: ComposeProjectSummary) => Promise<void>;
@@ -208,6 +214,7 @@ export function ComposePage({
                         {running ? (
                           <IconAction
                             disabled={rowBusy}
+                            errorDescriptionId={errorDescriptionFor(`compose-${project.name}-stop`)}
                             label={`${project.name} 중지`}
                             onClick={() => void onAction(project, "stop").catch(() => undefined)}
                           >
@@ -216,6 +223,7 @@ export function ComposePage({
                         ) : (
                           <IconAction
                             disabled={rowBusy}
+                            errorDescriptionId={errorDescriptionFor(`compose-${project.name}-up`)}
                             label={`${project.name} 실행`}
                             onClick={() => void onAction(project, "up").catch(() => undefined)}
                           >
@@ -225,6 +233,9 @@ export function ComposePage({
                         {running ? (
                           <IconAction
                             disabled={rowBusy}
+                            errorDescriptionId={errorDescriptionFor(
+                              `compose-${project.name}-restart`,
+                            )}
                             label={`${project.name} 재시작`}
                             onClick={() => void onAction(project, "restart").catch(() => undefined)}
                           >

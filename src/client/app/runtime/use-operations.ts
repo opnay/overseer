@@ -5,18 +5,46 @@ import type {
   OperationSnapshot,
 } from "@contracts/contracts.ts";
 import { toast } from "@opnay/city-ds-react/toast";
-import { useCallback, useEffect, useRef, useState } from "react";
-
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { Location } from "react-router";
 import type { OperationMutation } from "@/shared/api";
-function actionError(error: unknown): string {
+
+function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "요청을 완료하지 못했습니다.";
 }
 
 export function useOperations(
   refreshResource: (resource: OperationResource) => Promise<void>,
   keepPolling: boolean,
+  location: Location,
 ) {
-  const [operationError, setOperationError] = useState<string>();
+  const [failure, setFailure] = useState<{ key?: string; message: string; location: Location }>();
+  const [operationsLoadError, setOperationsLoadError] = useState<string>();
+  const operationErrorDescriptionId = useId();
+  const currentLocation = useRef(location);
+  useLayoutEffect(() => {
+    currentLocation.current = location;
+  }, [location]);
+
+  const setOperationError = useCallback(
+    (message: string | undefined, key?: string) => {
+      if (currentLocation.current !== location) return;
+      setFailure((previous) => {
+        if (message !== undefined) return { key, message, location };
+        return key === undefined || previous?.key === key ? undefined : previous;
+      });
+    },
+    [location],
+  );
+  const visibleFailure = failure?.location === location ? failure : undefined;
+  const operationError = visibleFailure?.message;
+  const actionError = visibleFailure?.key
+    ? {
+        key: visibleFailure.key,
+        message: visibleFailure.message,
+        descriptionId: operationErrorDescriptionId,
+      }
+    : undefined;
   const [submitting, setSubmitting] = useState<string>();
   const [operations, setOperations] = useState<OperationSnapshot[]>([]);
   const notifiedOperations = useRef(new Set<string>());
@@ -34,9 +62,10 @@ export function useOperations(
         operationsInitialized.current = true;
       }
       setOperations(nextOperations);
+      setOperationsLoadError(undefined);
       return nextOperations;
     } catch (error) {
-      setOperationError(actionError(error));
+      setOperationsLoadError(errorMessage(error));
       return undefined;
     }
   }, []);
@@ -47,9 +76,9 @@ export function useOperations(
   const operationsRefreshToken = operations
     .map(({ id, status, step }) => `${id}:${status}:${step}`)
     .join("|");
-  const mutate = async ({ key, onAccepted, request }: OperationMutation) => {
+  const mutate = async ({ key, onAccepted, reportError = true, request }: OperationMutation) => {
     setSubmitting(key);
-    setOperationError(undefined);
+    if (reportError) setOperationError(undefined, key);
     try {
       const { operation } = await request();
       if (!operation) throw new Error("작업 응답을 확인하지 못했습니다.");
@@ -61,14 +90,15 @@ export function useOperations(
         testId: `operation-${operation.id}-started`,
       });
     } catch (error) {
-      const message = actionError(error);
-      setOperationError(message);
+      if (reportError) setOperationError(errorMessage(error), key);
       throw error;
     } finally {
-      setSubmitting(undefined);
+      setSubmitting((current) => (current === key ? undefined : current));
     }
   };
   const cancelOperation = async (id: string) => {
+    const key = `operation-cancel-${id}`;
+    setOperationError(undefined, key);
     try {
       const { operation } = await apiRequest<{ operation: OperationSnapshot }>(
         `/operations/${id}`,
@@ -78,7 +108,7 @@ export function useOperations(
         current.map((candidate) => (candidate.id === operation.id ? operation : candidate)),
       );
     } catch (error) {
-      setOperationError(actionError(error));
+      setOperationError(errorMessage(error), key);
       await loadOperations();
     }
   };
@@ -137,8 +167,11 @@ export function useOperations(
     }
   }, [operations, refreshResource]);
   return {
+    actionError,
     operations,
+    operationsLoadError,
     operationError,
+    operationErrorDescriptionId,
     submitting,
     setSubmitting,
     setOperationError,

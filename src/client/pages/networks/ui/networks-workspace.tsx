@@ -24,7 +24,7 @@ export function NetworksWorkspace({
   runtimeBusy: boolean;
   refreshToken: string;
 }) {
-  const { mutate, submitting, targetBusy } = useOperationClient();
+  const { getActionErrorDescription, mutate, submitting, targetBusy } = useOperationClient();
   const resourcePath = getAppLocation(useLocation().pathname);
   const currentDetail = getAppDetailLocation(useLocation().pathname);
   const detailRefreshToken = refreshToken;
@@ -45,6 +45,7 @@ export function NetworksWorkspace({
             onSubmit={(name) =>
               mutate({
                 key: "network-create",
+                reportError: false,
                 request: () =>
                   apiRequest<OperationAccepted>("/networks", {
                     body: JSON.stringify({ name }),
@@ -65,6 +66,7 @@ export function NetworksWorkspace({
       ) : null}
       {resourcePath === "/networks" && dashboard && runtimeRunning ? (
         <NetworksPage
+          errorDescriptionFor={getActionErrorDescription}
           isBusy={(network) => runtimeBusy || targetBusy("network", network.name)}
           networks={dashboard?.networks ?? []}
           onInspect={(network) => selectResourcePath(networkDetailPath(network.name))}

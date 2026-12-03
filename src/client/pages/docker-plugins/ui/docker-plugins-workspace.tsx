@@ -25,6 +25,7 @@ export function DockerPluginsWorkspace({
   const installDockerPlugin = (id: DockerCliPluginId) =>
     mutate({
       key: `docker-plugin-install-${id}`,
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>(`/docker-cli/plugins/${id}/install`, {
           method: "POST",
@@ -33,6 +34,7 @@ export function DockerPluginsWorkspace({
   const checkDockerPluginUpdates = () =>
     mutate({
       key: "docker-plugin-update-check",
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>("/docker-cli/plugins/updates/check", { method: "POST" }),
     });

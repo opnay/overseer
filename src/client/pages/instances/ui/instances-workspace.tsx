@@ -46,6 +46,7 @@ export function InstancesWorkspace({
   const createRuntimeInstance = (input: CreateRuntimeInstanceInput) =>
     mutate({
       key: `runtime-instance-create-${input.name}`,
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>("/runtime/instances", {
           body: JSON.stringify(input),
@@ -56,6 +57,7 @@ export function InstancesWorkspace({
   const updateRuntimeInstance = (name: string, input: UpdateRuntimeInstanceInput) =>
     mutate({
       key: `runtime-instance-update-${name}`,
+      reportError: false,
       request: () =>
         apiRequest<OperationAccepted>(`/runtime/instances/${encodeURIComponent(name)}`, {
           body: JSON.stringify(input),

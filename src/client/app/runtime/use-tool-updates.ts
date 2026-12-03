@@ -32,6 +32,7 @@ export function useToolUpdates({
     let acceptedOperation: OperationSnapshot | undefined;
     await mutate({
       key: `docker-plugin-update-${id}`,
+      reportError: false,
       onAccepted: (operation) => {
         acceptedOperation = operation;
       },

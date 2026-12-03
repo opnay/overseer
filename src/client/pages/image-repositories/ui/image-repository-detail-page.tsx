@@ -7,7 +7,7 @@ import { Pagination } from "@opnay/city-ds-react/pagination";
 import { Skeleton } from "@opnay/city-ds-react/skeleton";
 import { Table } from "@opnay/city-ds-react/table";
 import { LoaderCircle, Tags } from "lucide-react";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type {
   ImageRepositoryDetail,
   ImageRepositoryMetadata,
@@ -21,7 +21,7 @@ import { IMAGE_REPOSITORY_FAVORITE_LIMIT } from "@contracts/contracts.ts";
 import { useUrlSection } from "@/shared/lib/url-section";
 import { PageHeaderSlot } from "@/shared/ui/page-header-slots";
 import { SectionedWorkspace } from "@/shared/ui/sectioned-workspace";
-import { ImageRepositoryOverview } from "./image-repository-overview.tsx";
+import { ImageRepositoryOverview, type OverviewActionError } from "./image-repository-overview.tsx";
 import { TagActions } from "./image-repository-tag-actions.tsx";
 
 const loadDescriptionDrawer = () =>
@@ -57,18 +57,22 @@ function errorMessage(error: unknown): string {
 }
 
 export function ImageRepositoryDetailPage({
+  getActionErrorDescription = () => undefined,
   id,
   isBusy,
   onCreateContainer,
   onDownload,
+  onSetActionError = () => undefined,
   onRepositoryChange,
   refreshToken,
   runtimeAvailable,
 }: {
+  getActionErrorDescription?(key: string): string | undefined;
   id: string;
   isBusy(reference: string): boolean;
   onCreateContainer(reference: string): void;
-  onDownload(reference: string): Promise<void>;
+  onDownload(reference: string, reportError: boolean): Promise<void>;
+  onSetActionError?(error: string | undefined, key?: string): void;
   onRepositoryChange(repository?: ImageRepositoryDetail): void;
   refreshToken: string;
   runtimeAvailable: boolean;
@@ -84,7 +88,8 @@ export function ImageRepositoryDetailPage({
   const [metadataError, setMetadataError] = useState<string>();
   const [metadataRevision, setMetadataRevision] = useState(0);
   const [metadataLoading, setMetadataLoading] = useState(true);
-  const [actionError, setActionError] = useState<string>();
+  const [descriptionError, setDescriptionError] = useState<string>();
+  const [overviewActionError, setOverviewActionError] = useState<OverviewActionError>();
   const [error, setError] = useState<string>();
   const [favoritePending, setFavoritePending] = useState<string>();
   const [page, setPage] = useState(1);
@@ -95,13 +100,21 @@ export function ImageRepositoryDetailPage({
   const [tagRevision, setTagRevision] = useState(0);
   const [tagsError, setTagsError] = useState<string>();
   const [tagsLoading, setTagsLoading] = useState(true);
+  const overviewActionErrorId = useId();
+  const overviewActionRevision = useRef(0);
   const supportsDateSort = repository?.repository.startsWith("docker.io/") ?? false;
   const activeSort = sort ?? (supportsDateSort ? "-lastUpdated" : "tag");
+
+  useLayoutEffect(() => {
+    overviewActionRevision.current += 1;
+    setOverviewActionError(undefined);
+  }, [id, section]);
 
   useEffect(() => {
     setPage(1);
     setDescriptionOpen(false);
     setDescriptionMounted(false);
+    setDescriptionError(undefined);
     setSort(undefined);
     setTagList(undefined);
     return () => onRepositoryChange(undefined);
@@ -170,9 +183,12 @@ export function ImageRepositoryDetailPage({
     };
   }, [id, page, activeSort, repository?.id, refreshToken, requestRevision, tagRevision]);
 
-  const setFavorite = async (tag: ImageRepositoryTagItem) => {
+  const setFavorite = async (tag: ImageRepositoryTagItem, source: "overview" | "table") => {
+    const key = `image-repository-favorite-${id}-${tag.name}`;
+    const revision = ++overviewActionRevision.current;
     setFavoritePending(tag.name);
-    setActionError(undefined);
+    if (source === "overview") setOverviewActionError(undefined);
+    onSetActionError(undefined, key);
     try {
       const { tag: updated } = await apiRequest<{ tag: ImageRepositoryTagItem }>(
         `/image-repositories/${encodeURIComponent(id)}/tags/${encodeURIComponent(tag.name)}/favorite`,
@@ -201,10 +217,37 @@ export function ImageRepositoryDetailPage({
       setPage(1);
       setTagRevision((value) => value + 1);
     } catch (favoriteError) {
-      setActionError(errorMessage(favoriteError));
+      if (source === "table") {
+        onSetActionError(errorMessage(favoriteError), key);
+      } else if (overviewActionRevision.current === revision) {
+        setOverviewActionError({
+          action: "favorite",
+          descriptionId: `${overviewActionErrorId}-favorite`,
+          message: errorMessage(favoriteError),
+          tagName: tag.name,
+        });
+      }
       throw favoriteError;
     } finally {
       setFavoritePending(undefined);
+    }
+  };
+
+  const downloadFavorite = async (reference: string, tagName: string) => {
+    const revision = ++overviewActionRevision.current;
+    setOverviewActionError(undefined);
+    try {
+      await onDownload(reference, false);
+    } catch (downloadError) {
+      if (overviewActionRevision.current === revision) {
+        setOverviewActionError({
+          action: "download",
+          descriptionId: `${overviewActionErrorId}-download`,
+          message: errorMessage(downloadError),
+          tagName,
+        });
+      }
+      throw downloadError;
     }
   };
 
@@ -242,12 +285,13 @@ export function ImageRepositoryDetailPage({
             disabled={descriptionLoading}
             onClick={async () => {
               setDescriptionLoading(true);
+              setDescriptionError(undefined);
               try {
                 await loadDescriptionDrawer();
                 setDescriptionMounted(true);
                 setDescriptionOpen(true);
               } catch (loadError) {
-                setActionError(errorMessage(loadError));
+                setDescriptionError(errorMessage(loadError));
               } finally {
                 setDescriptionLoading(false);
               }
@@ -298,10 +342,10 @@ export function ImageRepositoryDetailPage({
           </Alert.Root>
         ) : null}
 
-        {actionError ? (
+        {descriptionError ? (
           <Alert.Root appearance="subtle" tone="destructive">
-            <Alert.Title level={2}>태그 작업을 완료하지 못했습니다.</Alert.Title>
-            <Alert.Description>{actionError}</Alert.Description>
+            <Alert.Title level={2}>저장소 설명을 열지 못했습니다.</Alert.Title>
+            <Alert.Description>{descriptionError}</Alert.Description>
           </Alert.Root>
         ) : null}
 
@@ -316,9 +360,10 @@ export function ImageRepositoryDetailPage({
             countUnavailable={Boolean(tagsError)}
             favoriteBusy={Boolean(favoritePending)}
             isBusy={isBusy}
+            overviewActionError={overviewActionError}
             onCreateContainer={onCreateContainer}
-            onDownload={onDownload}
-            onFavorite={setFavorite}
+            onDownload={downloadFavorite}
+            onFavorite={(tag) => setFavorite(tag, "overview")}
             runtimeAvailable={runtimeAvailable}
           />
         ) : tagsError ? (
@@ -468,14 +513,20 @@ export function ImageRepositoryDetailPage({
                               <Table.Cell>
                                 <div className="overseer-row-actions">
                                   <TagActions
+                                    downloadErrorDescriptionId={getActionErrorDescription(
+                                      `image-repository-pull-${reference}`,
+                                    )}
                                     favoriteBusy={favoriteBusy}
+                                    favoriteErrorDescriptionId={getActionErrorDescription(
+                                      `image-repository-favorite-${id}-${tag.name}`,
+                                    )}
                                     favoriteLimitReached={
                                       repository.favoriteCount >= IMAGE_REPOSITORY_FAVORITE_LIMIT
                                     }
                                     imageBusy={imageBusy}
                                     onCreateContainer={() => onCreateContainer(reference)}
-                                    onDownload={() => onDownload(reference)}
-                                    onFavorite={() => setFavorite(tag)}
+                                    onDownload={() => onDownload(reference, true)}
+                                    onFavorite={() => setFavorite(tag, "table")}
                                     runtimeAvailable={runtimeAvailable}
                                     tag={tag}
                                   />

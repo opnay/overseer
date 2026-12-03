@@ -72,6 +72,7 @@ export function StartupGate({ children }: { children: ReactNode }) {
     refreshStartup,
     refresh,
     operations,
+    operationsLoadError,
     operationError,
     submitting,
     mutate,
@@ -261,7 +262,12 @@ export function StartupGate({ children }: { children: ReactNode }) {
         <StartupPage
           composeSkipped={composeSkipped}
           engineBusy={submitting === "runtime-start" || submitting === "runtime-force-restart"}
-          error={startupError ?? operationError ?? (!dashboard ? loadError : undefined)}
+          error={
+            startupError ??
+            operationError ??
+            operationsLoadError ??
+            (!dashboard ? loadError : undefined)
+          }
           onContinue={continueStartup}
           onForceRestartEngine={forceRestartDockerEngineForStartup}
           onInstall={installStartupTarget}

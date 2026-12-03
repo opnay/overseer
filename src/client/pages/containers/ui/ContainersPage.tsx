@@ -3,14 +3,23 @@ import { Button } from "@opnay/city-ds-react/button";
 import { DataTableRegion } from "@opnay/city-ds-react/data-table-region";
 import { EmptyState } from "@opnay/city-ds-react/empty-state";
 import { Table } from "@opnay/city-ds-react/table";
+import { Tooltip } from "@opnay/city-ds-react/tooltip";
 import { Box, FileText, Play, RotateCcw, Settings2, Square, Trash2 } from "lucide-react";
 import type { ContainerSummary } from "@contracts/contracts.ts";
 import { followLink } from "@/shared/lib/follow-link";
 import { containerDetailPath } from "@/shared/routes";
+import { failedActionButtonProps } from "@/shared/ui/action-error";
 import { ConfirmAction } from "@/shared/ui/confirm-action";
+
+const lifecycleActions = {
+  start: { label: "시작", Icon: Play },
+  stop: { label: "중지", Icon: Square },
+  restart: { label: "재시작", Icon: RotateCcw },
+};
 
 export function ContainersPage({
   containers,
+  errorDescriptionFor,
   isBusy,
   onAction,
   onEdit,
@@ -19,6 +28,7 @@ export function ContainersPage({
   onRemove,
 }: {
   containers: ContainerSummary[];
+  errorDescriptionFor: (key: string) => string | undefined;
   isBusy: (container: ContainerSummary) => boolean;
   onAction: (container: ContainerSummary, action: "restart" | "start" | "stop") => void;
   onEdit: (container: ContainerSummary) => void;
@@ -61,6 +71,7 @@ export function ContainersPage({
             containers.map((container) => {
               const running = container.state === "running";
               const rowBusy = isBusy(container);
+              const actions = running ? (["stop", "restart"] as const) : (["start"] as const);
               return (
                 <Table.Row key={container.id}>
                   <Table.Cell className="overseer-table-column-wide">
@@ -119,41 +130,36 @@ export function ContainersPage({
                       >
                         <Settings2 aria-hidden="true" size={14} />
                       </Button>
-                      {running ? (
-                        <>
-                          <Button
-                            aria-label={`${container.name} 중지`}
-                            disabled={rowBusy}
-                            iconOnly
-                            onClick={() => onAction(container, "stop")}
-                            size="sm"
-                            variant="ghost"
-                          >
-                            <Square aria-hidden="true" size={14} />
-                          </Button>
-                          <Button
-                            aria-label={`${container.name} 재시작`}
-                            disabled={rowBusy}
-                            iconOnly
-                            onClick={() => onAction(container, "restart")}
-                            size="sm"
-                            variant="ghost"
-                          >
-                            <RotateCcw aria-hidden="true" size={14} />
-                          </Button>
-                        </>
-                      ) : (
-                        <Button
-                          aria-label={`${container.name} 시작`}
-                          disabled={rowBusy}
-                          iconOnly
-                          onClick={() => onAction(container, "start")}
-                          size="sm"
-                          variant="ghost"
-                        >
-                          <Play aria-hidden="true" size={14} />
-                        </Button>
-                      )}
+                      {actions.map((action) => {
+                        const { label, Icon } = lifecycleActions[action];
+                        const accessibleName = `${container.name} ${label}`;
+                        return (
+                          <Tooltip.Root key={action}>
+                            <Tooltip.Trigger
+                              render={
+                                <Button
+                                  {...failedActionButtonProps(
+                                    errorDescriptionFor(`${container.id}-${action}`),
+                                  )}
+                                  aria-label={accessibleName}
+                                  disabled={rowBusy}
+                                  iconOnly
+                                  onClick={() => onAction(container, action)}
+                                  size="sm"
+                                  variant="ghost"
+                                />
+                              }
+                            >
+                              <Icon aria-hidden="true" size={14} />
+                            </Tooltip.Trigger>
+                            <Tooltip.Portal>
+                              <Tooltip.Positioner side="top" sideOffset={6}>
+                                <Tooltip.Popup>{accessibleName}</Tooltip.Popup>
+                              </Tooltip.Positioner>
+                            </Tooltip.Portal>
+                          </Tooltip.Root>
+                        );
+                      })}
                       <Button
                         aria-label={`${container.name} 로그 보기`}
                         disabled={rowBusy}
@@ -169,6 +175,7 @@ export function ContainersPage({
                         ariaLabel={`${container.name} 컨테이너 삭제`}
                         disabled={running || rowBusy}
                         description="컨테이너의 쓰기 레이어가 삭제됩니다. 연결된 named volume과 이미지는 유지됩니다."
+                        errorDescriptionId={errorDescriptionFor(`${container.id}-remove`)}
                         onConfirm={() => onRemove(container)}
                         iconOnly
                         title={`${container.name} 컨테이너를 삭제하시겠습니까?`}

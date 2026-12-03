@@ -170,6 +170,7 @@ export function PullImageDialog({
 }
 
 export function ImagesPage({
+  errorDescriptionFor,
   images,
   isBusy,
   onInspect,
@@ -177,6 +178,7 @@ export function ImagesPage({
   onRemoveTag,
   view,
 }: {
+  errorDescriptionFor: (key: string) => string | undefined;
   images: ImageSummary[];
   isBusy: (image: ImageSummary) => boolean;
   onInspect: (image: ImageSummary) => void;
@@ -256,6 +258,11 @@ export function ImagesPage({
                 <Table.Cell>
                   <div className="overseer-row-actions">
                     <ConfirmAction
+                      errorDescriptionId={errorDescriptionFor(
+                        isTaggedImage(image)
+                          ? `${image.id}-${image.url}-remove-tag`
+                          : `${image.id}-remove`,
+                      )}
                       actionLabel={isTaggedImage(image) ? "태그 삭제" : "이미지 삭제"}
                       ariaLabel={`${imageDisplayReference(image)} ${isTaggedImage(image) ? "태그" : "이미지"} 삭제`}
                       disabled={isBusy(image)}
@@ -308,6 +315,7 @@ export function ImagesPage({
                 <Table.Cell>
                   <div className="overseer-row-actions">
                     <ConfirmAction
+                      errorDescriptionId={errorDescriptionFor(`${group.image.id}-remove`)}
                       actionLabel="이미지 삭제"
                       ariaLabel={`${group.image.id} 이미지 삭제`}
                       disabled={group.rows.some(isBusy)}

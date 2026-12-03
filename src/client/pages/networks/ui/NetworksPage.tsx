@@ -8,11 +8,13 @@ import { networkDetailPath } from "@/shared/routes";
 import { ConfirmAction } from "@/shared/ui/confirm-action";
 
 export function NetworksPage({
+  errorDescriptionFor,
   isBusy,
   networks,
   onInspect,
   onRemove,
 }: {
+  errorDescriptionFor: (key: string) => string | undefined;
   isBusy: (network: NetworkSummary) => boolean;
   networks: NetworkSummary[];
   onInspect: (network: NetworkSummary) => void;
@@ -84,6 +86,7 @@ export function NetworksPage({
                   <Table.Cell>
                     <div className="overseer-row-actions">
                       <ConfirmAction
+                        errorDescriptionId={errorDescriptionFor(`${network.name}-remove`)}
                         actionLabel="네트워크 삭제"
                         ariaLabel={`${network.name} 네트워크 삭제`}
                         disabled={network.builtIn || isBusy(network)}

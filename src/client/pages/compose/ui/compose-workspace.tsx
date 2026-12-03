@@ -39,7 +39,7 @@ export function ComposeWorkspace({
   refreshToken: string;
   composeAvailable: boolean;
 }) {
-  const { mutate, submitting, targetBusy } = useOperationClient();
+  const { getActionErrorDescription, mutate, submitting, targetBusy } = useOperationClient();
   const resourcePath = getAppLocation(useLocation().pathname);
   const currentDetail = getAppDetailLocation(useLocation().pathname);
   const currentCompose =
@@ -126,6 +126,7 @@ export function ComposeWorkspace({
                 onSubmit={(input: ComposeBuilderInput) =>
                   mutate({
                     key: "compose-builder-register",
+                    reportError: false,
                     request: () =>
                       apiRequest<OperationAccepted>("/compose/builder", {
                         body: JSON.stringify(input),
@@ -141,6 +142,7 @@ export function ComposeWorkspace({
                 onSubmit={(input: RegisterRemoteComposeInput) =>
                   mutate({
                     key: "compose-remote-register",
+                    reportError: false,
                     request: () =>
                       apiRequest<OperationAccepted>("/compose/remote", {
                         body: JSON.stringify(input),
@@ -163,6 +165,7 @@ export function ComposeWorkspace({
           onBuilderUpdate={(input, expectedConfigHash) =>
             mutate({
               key: `compose-${currentDetail.identifier}-builder-update`,
+              reportError: false,
               request: () =>
                 apiRequest<OperationAccepted>(
                   `/compose/projects/${encodeURIComponent(currentDetail.identifier)}/builder`,
@@ -199,6 +202,7 @@ export function ComposeWorkspace({
       ) : null}
       {resourcePath === "/compose" && dashboard && runtimeRunning && dockerComposeAvailable ? (
         <ComposePage
+          errorDescriptionFor={getActionErrorDescription}
           isBusy={(project) => runtimeBusy || targetBusy("compose", project.name)}
           onAction={(project, action) => runComposeAction(project.name, action)}
           onBuilderRemove={(project) =>
@@ -214,6 +218,7 @@ export function ComposeWorkspace({
           onBuilderUpdate={(project, input, expectedConfigHash) =>
             mutate({
               key: `compose-${project.name}-builder-update`,
+              reportError: false,
               request: () =>
                 apiRequest<OperationAccepted>(
                   `/compose/projects/${encodeURIComponent(project.name)}/builder`,

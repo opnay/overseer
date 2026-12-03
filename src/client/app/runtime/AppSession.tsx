@@ -12,7 +12,7 @@ function useSessionState() {
   const startup = useStartupSnapshot(navigation.startupRoute);
   const dashboard = useDashboard(startup.refreshStartup);
   const [keepPolling, setKeepPolling] = useState(false);
-  const operations = useOperations(dashboard.refreshResource, keepPolling);
+  const operations = useOperations(dashboard.refreshResource, keepPolling, navigation.location);
   const pluginUpdates = useToolUpdates({
     operations: operations.operations,
     mutate: operations.mutate,
@@ -38,6 +38,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
     <Context.Provider value={session}>
       <OperationClientProvider
         value={{
+          actionError: session.actionError,
           operations: session.operations,
           submitting: session.submitting,
           mutate: session.mutate,

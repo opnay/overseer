@@ -35,6 +35,7 @@ export function ImageRepositoriesWorkspace({
     targetBusy,
     setSubmitting,
     setError: setOperationError,
+    getActionErrorDescription,
   } = useOperationClient();
   const resourcePath = getAppLocation(useLocation().pathname);
   const currentDetail = getAppDetailLocation(useLocation().pathname);
@@ -50,9 +51,10 @@ export function ImageRepositoriesWorkspace({
     void navigate(path);
   };
 
-  const pullImage = (image: string, key = "image-pull") =>
+  const pullImage = (image: string, reportError: boolean) =>
     mutate({
-      key,
+      key: `image-repository-pull-${image}`,
+      reportError,
       request: () =>
         apiRequest<OperationAccepted>("/images/pull", {
           body: JSON.stringify({ image }),
@@ -69,16 +71,12 @@ export function ImageRepositoriesWorkspace({
               busy={submitting === "image-repository-add"}
               onSubmit={async (input) => {
                 setSubmitting("image-repository-add");
-                setOperationError(undefined);
                 try {
                   await apiRequest<{ repository: ImageRepositorySummary }>("/image-repositories", {
                     body: JSON.stringify(input),
                     method: "POST",
                   });
                   setImageRepositoryRefreshRevision((value) => value + 1);
-                } catch (error) {
-                  setOperationError(actionError(error));
-                  throw error;
                 } finally {
                   setSubmitting(undefined);
                 }
@@ -89,21 +87,23 @@ export function ImageRepositoriesWorkspace({
       ) : null}
       {resourcePath === "/image-repositories" ? (
         <ImageRepositoriesPage
+          getActionErrorDescription={getActionErrorDescription}
           isBusy={(repository) =>
             targetBusy("imageRepository", repository.id) ||
             submitting === `image-repository-remove-${repository.id}`
           }
           onInspect={(repository) => selectResourcePath(imageRepositoryDetailPath(repository.id))}
           onRemove={async (repository) => {
-            setSubmitting(`image-repository-remove-${repository.id}`);
-            setOperationError(undefined);
+            const key = `image-repository-remove-${repository.id}`;
+            setSubmitting(key);
+            setOperationError(undefined, key);
             try {
               await apiRequest(`/image-repositories/${encodeURIComponent(repository.id)}`, {
                 method: "DELETE",
               });
               setImageRepositoryRefreshRevision((value) => value + 1);
             } catch (error) {
-              setOperationError(actionError(error));
+              setOperationError(actionError(error), key);
               throw error;
             } finally {
               setSubmitting(undefined);
@@ -124,12 +124,15 @@ export function ImageRepositoriesWorkspace({
       ) : null}
       {currentDetail?.type === "imageRepository" ? (
         <ImageRepositoryDetailPage
+          getActionErrorDescription={getActionErrorDescription}
           id={currentDetail.identifier}
+          key={currentDetail.identifier}
           isBusy={(reference) =>
             submitting === `image-repository-pull-${reference}` || targetBusy("image", reference)
           }
           onCreateContainer={onCreateContainer}
-          onDownload={(reference) => pullImage(reference, `image-repository-pull-${reference}`)}
+          onDownload={pullImage}
+          onSetActionError={setOperationError}
           onRepositoryChange={onRepositoryChange}
           refreshToken={detailRefreshToken}
           runtimeAvailable={runtimeRunning}

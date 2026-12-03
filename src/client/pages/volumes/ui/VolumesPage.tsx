@@ -8,11 +8,13 @@ import { volumeDetailPath } from "@/shared/routes";
 import { ConfirmAction } from "@/shared/ui/confirm-action";
 
 export function VolumesPage({
+  errorDescriptionFor,
   isBusy,
   onInspect,
   onRemove,
   volumes,
 }: {
+  errorDescriptionFor?: (key: string) => string | undefined;
   isBusy: (volume: VolumeSummary) => boolean;
   onInspect: (volume: VolumeSummary) => void;
   onRemove: (volume: VolumeSummary) => void;
@@ -81,6 +83,7 @@ export function VolumesPage({
                     <Table.Cell>
                       <div className="overseer-row-actions">
                         <ConfirmAction
+                          errorDescriptionId={errorDescriptionFor?.(`${volume.name}-remove`)}
                           actionLabel="볼륨 삭제"
                           ariaLabel={`${volume.name} 볼륨 삭제`}
                           disabled={isBusy(volume)}

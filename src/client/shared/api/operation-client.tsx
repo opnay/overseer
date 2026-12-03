@@ -8,15 +8,17 @@ import { createContext, useContext, type ReactNode } from "react";
 export interface OperationMutation {
   key: string;
   onAccepted?: (operation: OperationSnapshot) => void;
+  reportError?: boolean;
   request: () => Promise<OperationAccepted>;
 }
 
 export interface OperationClient {
+  actionError?: { key: string; message: string; descriptionId: string };
   operations: OperationSnapshot[];
   submitting?: string;
   mutate(options: OperationMutation): Promise<void>;
   setSubmitting(key: string | undefined): void;
-  setError(error: string | undefined): void;
+  setError(error: string | undefined, key?: string): void;
 }
 
 const Context = createContext<OperationClient | undefined>(undefined);
@@ -39,6 +41,8 @@ export function useOperationClient() {
   );
   return {
     ...client,
+    getActionErrorDescription: (key: string) =>
+      client.actionError?.key === key ? client.actionError.descriptionId : undefined,
     targetBusy: (resource: OperationResource, identifier: string) =>
       active.some(
         ({ target }) =>

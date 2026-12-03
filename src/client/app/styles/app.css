@@ -19,6 +19,20 @@
 }
 
 @layer city-app {
+  .city-button[data-action-error] {
+    background: var(--city-color-destructive-surface);
+    border: 1px solid var(--city-color-destructive-border);
+    color: var(--city-color-foreground);
+  }
+
+  .city-button[data-action-error]:hover:not(:disabled) {
+    border-color: var(--city-color-destructive);
+  }
+
+  .overseer-action-error-description {
+    overflow-wrap: anywhere;
+  }
+
   .overseer-window {
     min-height: 100dvh;
   }
