@@ -1419,13 +1419,16 @@ describe("App", () => {
     await waitFor(() => expect(createButton).toBeEnabled());
     await user.click(createButton);
     const dialog = await screen.findByRole("dialog", { name: "VM 인스턴스 만들기" });
+    await user.click(within(dialog).getByRole("button", { name: "옵션" }));
     expect(within(dialog).getByLabelText("실행 환경")).toBeDisabled();
     await user.click(within(dialog).getByRole("combobox", { name: "VM 드라이버" }));
-    expect(await screen.findByRole("option", { name: /QEMU/ })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    await user.keyboard("{Escape}");
+    const qemuOption = await screen.findByRole("option", { name: /QEMU/ });
+    expect(qemuOption).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(qemuOption);
+    expect(await within(dialog).findByText("QEMU가 설치되지 않았습니다.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("combobox", { name: "VM 드라이버" }));
+    await user.click(await screen.findByRole("option", { name: /Apple Virtualization/ }));
+    expect(within(dialog).queryByText("QEMU가 설치되지 않았습니다.")).not.toBeInTheDocument();
     expect(within(dialog).getByLabelText("CPU")).toHaveValue("4");
     expect(within(dialog).getByLabelText("메모리")).toHaveValue("4");
     expect(within(dialog).getByLabelText("디스크")).toHaveValue("100");
@@ -1445,7 +1448,16 @@ describe("App", () => {
         String(input).endsWith("/api/runtime/instances") && init?.method === "POST",
     );
     expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({
-      configuration: dockerEngineSnapshot().configuration,
+      configuration: {
+        arch: "auto",
+        cpus: 4,
+        diskGiB: 100,
+        memoryGiB: 4,
+        mountType: "auto",
+        provider: "lima",
+        rosetta: false,
+        vmType: "vz",
+      },
       name: "dev",
     });
   });
@@ -2171,7 +2183,7 @@ describe("App", () => {
         String(request).endsWith("/api/runtime/instances/overseer") && init?.method === "PATCH",
     );
     expect(JSON.parse(String(updateCall?.[1]?.body))).toEqual({
-      configuration: { cpus: 6, diskGiB: 100, memoryGiB: 4 },
+      configuration: { cpus: 6, diskGiB: 100, memoryGiB: 4, rosetta: false, vmType: "vz" },
     });
 
     await user.click(screen.getByRole("button", { name: "overseer 인스턴스 메뉴" }));

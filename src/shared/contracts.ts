@@ -9,12 +9,19 @@ export interface RuntimeSnapshot {
 
 export type DockerEngineProvider = "lima";
 export type LimaVmType = "qemu" | "vz";
+/** "auto" keeps the Lima default and omits the mount type flag. */
+export type LimaMountType = "auto" | "reverse-sshfs" | "9p" | "virtiofs";
+/** "auto" keeps the host architecture and omits the architecture flag. */
+export type LimaArch = "auto" | "aarch64" | "x86_64";
 
 export interface DockerEngineConfiguration {
+  arch?: LimaArch;
   cpus: number;
   diskGiB: number;
   memoryGiB: number;
+  mountType?: LimaMountType;
   provider: DockerEngineProvider;
+  rosetta?: boolean;
   vmType: LimaVmType;
 }
 
@@ -26,9 +33,16 @@ export interface DockerEngineConfigurationOption<T extends string> {
 }
 
 export interface DockerEngineConfigurationSnapshot {
+  /** Omitted by older servers; the create form falls back to the Lima default. */
+  archs?: DockerEngineConfigurationOption<LimaArch>[];
   configuration: DockerEngineConfiguration;
   dockerCli: DockerCliIntegrationSnapshot;
+  /** Omitted by older servers; the create form falls back to the Lima default. */
+  mountTypes?: DockerEngineConfigurationOption<LimaMountType>[];
   providers: DockerEngineConfigurationOption<DockerEngineProvider>[];
+  /** Rosetta for Linux requires Apple Silicon; omitted when the server does not report it. */
+  rosettaAvailable?: boolean;
+  rosettaUnavailableReason?: string;
   source: "default" | "instance";
   vmTypes: DockerEngineConfigurationOption<LimaVmType>[];
 }
@@ -67,8 +81,14 @@ export type RuntimeInstanceResources = Pick<
   "cpus" | "diskGiB" | "memoryGiB"
 >;
 
+export interface RuntimeInstanceVmSettings extends RuntimeInstanceResources {
+  /** Rosetta and the VM driver are editable after creation; mount type and architecture are creation-only. */
+  rosetta?: boolean;
+  vmType?: LimaVmType;
+}
+
 export interface UpdateRuntimeInstanceInput {
-  configuration: RuntimeInstanceResources;
+  configuration: RuntimeInstanceVmSettings;
 }
 
 export interface DeleteRuntimeInstanceInput {

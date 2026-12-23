@@ -1,24 +1,31 @@
+import { Accordion } from "@opnay/city-ds-react/accordion";
 import { Alert } from "@opnay/city-ds-react/alert";
 import { Button } from "@opnay/city-ds-react/button";
+import { Checkbox } from "@opnay/city-ds-react/checkbox";
 import { Dialog } from "@opnay/city-ds-react/dialog";
 import { Field } from "@opnay/city-ds-react/field";
 import { Input } from "@opnay/city-ds-react/input";
-import { Select } from "@opnay/city-ds-react/select";
 import { Plus, ServerCog } from "lucide-react";
 import { useEffect, useState } from "react";
 import type {
   CreateRuntimeInstanceInput,
   DockerEngineConfigurationSnapshot,
+  LimaArch,
+  LimaMountType,
   LimaVmType,
 } from "@contracts/contracts.ts";
 import { apiRequest } from "@/shared/api";
+import { LimaSelectField } from "./lima-select-field.tsx";
 import { RuntimeInstanceResourceFields } from "./runtime-instance-resource-fields.tsx";
 
 const DEFAULT_CONFIGURATION: CreateRuntimeInstanceInput["configuration"] = {
+  arch: "auto",
   cpus: 4,
   diskGiB: 100,
   memoryGiB: 4,
+  mountType: "auto",
   provider: "lima",
+  rosetta: false,
   vmType: "vz",
 };
 
@@ -69,6 +76,15 @@ export function RuntimeInstanceCreateDialog({
     }
   };
 
+  const rosettaDisabled = configuration.vmType !== "vz" || snapshot?.rosettaAvailable === false;
+  const rosettaReason =
+    configuration.vmType !== "vz"
+      ? "VZ 드라이버에서만 사용할 수 있습니다."
+      : snapshot?.rosettaUnavailableReason;
+  const qemuMissing =
+    configuration.vmType === "qemu" &&
+    snapshot?.vmTypes.some(({ available, value }) => value === "qemu" && !available);
+
   return (
     <Dialog.Root
       onOpenChange={(nextOpen) => {
@@ -114,57 +130,93 @@ export function RuntimeInstanceCreateDialog({
                     소문자·숫자로 시작하고 점·밑줄·하이픈을 사용할 수 있습니다.
                   </Field.Description>
                 </Field.Root>
-                <div className="overseer-settings-grid">
-                  <Field.Root>
-                    <Field.Label>실행 환경</Field.Label>
-                    <Input aria-label="실행 환경" disabled value="Lima VM" />
-                  </Field.Root>
-                  <Field.Root>
-                    <Field.Label>VM 드라이버</Field.Label>
-                    <Select.Root
-                      items={Object.fromEntries(
-                        (snapshot?.vmTypes ?? []).map(({ label, value }) => [value, label]),
-                      )}
-                      onValueChange={(value) =>
-                        value &&
-                        setConfiguration((current) => ({
-                          ...current,
-                          vmType: String(value) as LimaVmType,
-                        }))
-                      }
-                      value={configuration.vmType}
-                    >
-                      <Select.Trigger aria-label="VM 드라이버">
-                        <Select.Value />
-                        <Select.Icon />
-                      </Select.Trigger>
-                      <Select.Portal>
-                        <Select.Positioner>
-                          <Select.Popup>
-                            <Select.List>
-                              {snapshot?.vmTypes.map((option) => (
-                                <Select.Item
-                                  disabled={!option.available}
-                                  key={option.value}
-                                  value={option.value}
-                                >
-                                  <Select.ItemIndicator />
-                                  <Select.ItemText>{option.label}</Select.ItemText>
-                                </Select.Item>
-                              ))}
-                            </Select.List>
-                          </Select.Popup>
-                        </Select.Positioner>
-                      </Select.Portal>
-                    </Select.Root>
-                  </Field.Root>
-                </div>
                 <RuntimeInstanceResourceFields
                   configuration={configuration}
                   onChange={(resources) =>
                     setConfiguration((current) => ({ ...current, ...resources }))
                   }
                 />
+                <Field.Root>
+                  <Field.Label>Rosetta</Field.Label>
+                  <label className="overseer-checkbox-label">
+                    <Checkbox
+                      aria-label="Rosetta로 x86_64 컨테이너 실행"
+                      checked={configuration.rosetta === true}
+                      disabled={rosettaDisabled}
+                      onCheckedChange={(rosetta) =>
+                        setConfiguration((current) => ({ ...current, rosetta }))
+                      }
+                    />
+                    Apple Silicon에서 x86_64 컨테이너 실행
+                  </label>
+                  {rosettaReason ? <Field.Description>{rosettaReason}</Field.Description> : null}
+                </Field.Root>
+                <Accordion.Root>
+                  <Accordion.Item value="vm-options">
+                    <Accordion.Header>
+                      <Accordion.Trigger>옵션</Accordion.Trigger>
+                    </Accordion.Header>
+                    <Accordion.Panel>
+                      <div className="overseer-settings-grid">
+                        <Field.Root>
+                          <Field.Label>실행 환경</Field.Label>
+                          <Input aria-label="실행 환경" disabled value="Lima VM" />
+                        </Field.Root>
+                        <LimaSelectField
+                          label="VM 드라이버"
+                          onChange={(value) =>
+                            setConfiguration((current) => ({
+                              ...current,
+                              mountType:
+                                value === "qemu" && current.mountType === "virtiofs"
+                                  ? "auto"
+                                  : current.mountType,
+                              rosetta: value === "qemu" ? false : current.rosetta,
+                              vmType: value as LimaVmType,
+                            }))
+                          }
+                          options={(snapshot?.vmTypes ?? []).map((option) => ({
+                            ...option,
+                            available: true,
+                          }))}
+                          value={configuration.vmType}
+                        />
+                        <LimaSelectField
+                          label="아키텍처"
+                          onChange={(value) =>
+                            setConfiguration((current) => ({ ...current, arch: value as LimaArch }))
+                          }
+                          options={snapshot?.archs ?? []}
+                          value={configuration.arch ?? "auto"}
+                        />
+                        <LimaSelectField
+                          label="마운트 타입"
+                          onChange={(value) =>
+                            setConfiguration((current) => ({
+                              ...current,
+                              mountType: value as LimaMountType,
+                            }))
+                          }
+                          options={(snapshot?.mountTypes ?? []).map((option) =>
+                            configuration.vmType === "qemu" && option.value === "virtiofs"
+                              ? { ...option, available: false }
+                              : option,
+                          )}
+                          value={configuration.mountType ?? "auto"}
+                        />
+                      </div>
+                    </Accordion.Panel>
+                  </Accordion.Item>
+                </Accordion.Root>
+                {qemuMissing ? (
+                  <Alert.Root tone="warning">
+                    <Alert.Title level={3}>QEMU가 설치되지 않았습니다.</Alert.Title>
+                    <Alert.Description>
+                      QEMU 드라이버로 인스턴스를 만들려면 brew install qemu로 설치한 뒤 다시
+                      시도하십시오.
+                    </Alert.Description>
+                  </Alert.Root>
+                ) : null}
                 {formError ? (
                   <Alert.Root tone="destructive">
                     <Alert.Title level={3}>인스턴스를 만들지 못했습니다.</Alert.Title>

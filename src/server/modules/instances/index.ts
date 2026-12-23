@@ -6,6 +6,7 @@ export {
   parseRuntimeStartInput,
   parseUpdateRuntimeInstanceInput,
   requireRuntimeInstanceName,
+  requireVmFeatureCompatibility,
 } from "./runtime-configuration.ts";
 export {
   MemoryRuntimeInstanceStore,

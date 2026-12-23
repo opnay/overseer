@@ -1,19 +1,31 @@
+import { Accordion } from "@opnay/city-ds-react/accordion";
 import { Alert } from "@opnay/city-ds-react/alert";
 import { AlertDialog } from "@opnay/city-ds-react/alert-dialog";
 import { Button } from "@opnay/city-ds-react/button";
+import { Checkbox } from "@opnay/city-ds-react/checkbox";
 import { Dialog } from "@opnay/city-ds-react/dialog";
 import { Field } from "@opnay/city-ds-react/field";
 import { Input } from "@opnay/city-ds-react/input";
 import { Menu } from "@opnay/city-ds-react/menu";
 import { Ellipsis, Save, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   DeleteRuntimeInstanceInput,
+  DockerEngineConfigurationSnapshot,
+  LimaVmType,
   RuntimeInstanceResources,
   RuntimeInstanceSummary,
   UpdateRuntimeInstanceInput,
 } from "@contracts/contracts.ts";
+import { apiRequest } from "@/shared/api";
+import { archLabel, mountTypeLabel } from "./instance-vm-labels.ts";
+import { LimaSelectField } from "./lima-select-field.tsx";
 import { RuntimeInstanceResourceFields } from "./runtime-instance-resource-fields.tsx";
+
+const FALLBACK_VM_TYPES = [
+  { available: true, label: "Apple Virtualization (VZ)", value: "vz" },
+  { available: true, label: "QEMU", value: "qemu" },
+] as const;
 
 function instanceResources(instance: RuntimeInstanceSummary): RuntimeInstanceResources | undefined {
   const configuration = instance.configuration;
@@ -56,10 +68,16 @@ export function RuntimeInstanceActions({
   selectionLocked: boolean;
 }) {
   const initialResources = instanceResources(instance);
+  const initialRosetta = instance.configuration?.rosetta === true;
+  const initialVmType = instance.configuration?.vmType;
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [forceStopOpen, setForceStopOpen] = useState(false);
   const [resources, setResources] = useState(initialResources);
+  const [rosetta, setRosetta] = useState(initialRosetta);
+  const [vmType, setVmType] = useState<LimaVmType>(initialVmType ?? "vz");
+  const [configurationSnapshot, setConfigurationSnapshot] =
+    useState<DockerEngineConfigurationSnapshot>();
   const [confirmation, setConfirmation] = useState("");
   const [formError, setFormError] = useState<string>();
   const editable = instance.managed && Boolean(initialResources);
@@ -70,8 +88,21 @@ export function RuntimeInstanceActions({
       ? "환경 변수로 고정됨"
       : undefined;
 
+  useEffect(() => {
+    if (!editOpen) return;
+    let active = true;
+    void apiRequest<DockerEngineConfigurationSnapshot>("/runtime/configuration")
+      .then((next) => active && setConfigurationSnapshot(next))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [editOpen]);
+
   const openEdit = () => {
     setResources(instanceResources(instance));
+    setRosetta(instance.configuration?.rosetta === true);
+    setVmType(instance.configuration?.vmType ?? "vz");
     setFormError(undefined);
     setEditOpen(true);
   };
@@ -80,12 +111,18 @@ export function RuntimeInstanceActions({
     if (!resources) return;
     setFormError(undefined);
     try {
-      await onUpdate(instance.name, { configuration: resources });
+      await onUpdate(instance.name, { configuration: { ...resources, rosetta, vmType } });
       setEditOpen(false);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "인스턴스를 수정하지 못했습니다.");
     }
   };
+
+  const qemuMissing =
+    vmType === "qemu" &&
+    (configurationSnapshot?.vmTypes ?? []).some(
+      ({ available, value }) => value === "qemu" && !available,
+    );
 
   return (
     <>
@@ -152,7 +189,7 @@ export function RuntimeInstanceActions({
               <Dialog.Header>
                 <Dialog.Title>{instance.name} 인스턴스 수정</Dialog.Title>
                 <Dialog.Description>
-                  CPU·메모리·디스크를 변경합니다. 실행 중이면 VM을 중지하고 수정한 뒤 다시
+                  VM 자원·Rosetta·VM 드라이버를 변경합니다. 실행 중이면 VM을 중지하고 수정한 뒤 다시
                   시작합니다.
                 </Dialog.Description>
               </Dialog.Header>
@@ -165,6 +202,70 @@ export function RuntimeInstanceActions({
                       onChange={setResources}
                     />
                   ) : null}
+                  <Field.Root>
+                    <Field.Label>Rosetta</Field.Label>
+                    <label className="overseer-checkbox-label">
+                      <Checkbox
+                        aria-label="Rosetta로 x86_64 컨테이너 실행"
+                        checked={rosetta}
+                        disabled={vmType !== "vz"}
+                        onCheckedChange={(checked) => setRosetta(checked)}
+                      />
+                      Apple Silicon에서 x86_64 컨테이너 실행
+                    </label>
+                    {vmType !== "vz" ? (
+                      <Field.Description>VZ 드라이버에서만 사용할 수 있습니다.</Field.Description>
+                    ) : null}
+                  </Field.Root>
+                  <Accordion.Root>
+                    <Accordion.Item value="vm-options">
+                      <Accordion.Header>
+                        <Accordion.Trigger>옵션</Accordion.Trigger>
+                      </Accordion.Header>
+                      <Accordion.Panel>
+                        <div className="overseer-settings-grid">
+                          <LimaSelectField
+                            label="VM 드라이버"
+                            onChange={(value) => {
+                              const next = value as LimaVmType;
+                              setVmType(next);
+                              if (next === "qemu") setRosetta(false);
+                            }}
+                            options={(configurationSnapshot?.vmTypes ?? FALLBACK_VM_TYPES).map(
+                              (option) => ({ ...option, available: true }),
+                            )}
+                            value={vmType}
+                          />
+                          <Field.Root>
+                            <Field.Label>아키텍처</Field.Label>
+                            <Input
+                              aria-label="아키텍처"
+                              disabled
+                              value={archLabel(instance.configuration?.arch)}
+                            />
+                            <Field.Description>생성 후 변경할 수 없습니다.</Field.Description>
+                          </Field.Root>
+                          <Field.Root>
+                            <Field.Label>마운트 타입</Field.Label>
+                            <Input
+                              aria-label="마운트 타입"
+                              disabled
+                              value={mountTypeLabel(instance.configuration?.mountType)}
+                            />
+                            <Field.Description>생성 후 변경할 수 없습니다.</Field.Description>
+                          </Field.Root>
+                        </div>
+                      </Accordion.Panel>
+                    </Accordion.Item>
+                  </Accordion.Root>
+                  {qemuMissing ? (
+                    <Alert.Root tone="warning">
+                      <Alert.Title level={3}>QEMU가 설치되지 않았습니다.</Alert.Title>
+                      <Alert.Description>
+                        QEMU 드라이버로 전환하려면 brew install qemu로 설치한 뒤 다시 시도하십시오.
+                      </Alert.Description>
+                    </Alert.Root>
+                  ) : null}
                   {formError ? (
                     <Alert.Root tone="destructive">
                       <Alert.Title level={3}>인스턴스를 수정하지 못했습니다.</Alert.Title>
@@ -176,7 +277,13 @@ export function RuntimeInstanceActions({
               <Dialog.Footer>
                 <Dialog.Close render={<Button variant="outline" />}>취소</Dialog.Close>
                 <Button
-                  disabled={busy || !resources || resourcesEqual(resources, initialResources)}
+                  disabled={
+                    busy ||
+                    !resources ||
+                    (resourcesEqual(resources, initialResources) &&
+                      rosetta === initialRosetta &&
+                      vmType === initialVmType)
+                  }
                   onClick={() => void update()}
                   type="button"
                 >
