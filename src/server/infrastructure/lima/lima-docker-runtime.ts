@@ -29,6 +29,8 @@ import type {
   ImageHistoryEntry,
   ImageRepositoryTags,
   ImageSummary,
+  LimaArch,
+  LimaVmType,
   MenuBarSnapshot,
   NetworkDetail,
   NetworkSummary,
@@ -65,6 +67,7 @@ import {
 } from "../../modules/engine/index.ts";
 import {
   MemoryRuntimeInstanceStore,
+  requireVmFeatureCompatibility,
   type RuntimeInstanceStore,
 } from "../../modules/instances/index.ts";
 import { DockerImageService } from "../../modules/images/index.ts";
@@ -87,10 +90,12 @@ interface LimaInstanceDetails {
       mountPoint?: string;
       writable?: boolean;
     }>;
+    mountType?: string;
     portForwards?: Array<{
       guestSocket?: string;
       hostSocket?: string;
     }>;
+    rosetta?: { enabled?: boolean };
   };
   dir: string;
   disk: number;
@@ -265,19 +270,45 @@ export class LimaDockerRuntime implements OverseerController {
         // Keep settings reachable so another compatible instance can be selected.
       }
     }
+    const qemuMissing = "QEMU가 설치되지 않았습니다. brew install qemu";
+    const nativeArch: LimaArch = process.arch === "arm64" ? "aarch64" : "x86_64";
+    const rosettaAvailable = process.arch === "arm64";
     return {
+      archs: [
+        { available: true, label: "자동 (호스트 기본값)", value: "auto" },
+        {
+          available: nativeArch === "aarch64" || qemuAvailable,
+          label: "aarch64 (ARM)",
+          ...(nativeArch === "aarch64" || qemuAvailable ? {} : { unavailableReason: qemuMissing }),
+          value: "aarch64",
+        },
+        {
+          available: nativeArch === "x86_64" || qemuAvailable,
+          label: "x86_64",
+          ...(nativeArch === "x86_64" || qemuAvailable ? {} : { unavailableReason: qemuMissing }),
+          value: "x86_64",
+        },
+      ],
       configuration,
       dockerCli: await this.getDockerCliIntegration(instance),
+      mountTypes: [
+        { available: true, label: "자동 (Lima 기본값)", value: "auto" },
+        { available: true, label: "reverse-sshfs", value: "reverse-sshfs" },
+        { available: true, label: "9p", value: "9p" },
+        { available: true, label: "virtiofs (VZ)", value: "virtiofs" },
+      ],
       providers: [{ available: true, label: "Lima VM", value: "lima" }],
+      ...(rosettaAvailable
+        ? {}
+        : { rosettaUnavailableReason: "Rosetta는 Apple Silicon Mac에서만 사용할 수 있습니다." }),
+      rosettaAvailable,
       source,
       vmTypes: [
         { available: true, label: "Apple Virtualization (VZ)", value: "vz" },
         {
           available: qemuAvailable,
           label: "QEMU",
-          ...(qemuAvailable
-            ? {}
-            : { unavailableReason: "QEMU가 설치되지 않았습니다. brew install qemu" }),
+          ...(qemuAvailable ? {} : { unavailableReason: qemuMissing }),
           value: "qemu",
         },
       ],
@@ -315,7 +346,7 @@ export class LimaDockerRuntime implements OverseerController {
         409,
       );
     }
-    await this.requireAvailableVmType(input.configuration);
+    await this.requireAvailableVmType(input.configuration.vmType);
     progress?.step("Lima 인스턴스 만드는 중");
     await this.startNewInstance(input.name, input.configuration, progress);
     this.instanceStore.markManaged(input.name);
@@ -334,6 +365,12 @@ export class LimaDockerRuntime implements OverseerController {
     this.requireManagedInstance(name);
     const instance = await this.requireInstanceDetails(name);
     const current = this.configurationFromInstance(instance);
+    const nextVmType = input.configuration.vmType ?? current.vmType;
+    requireVmFeatureCompatibility(nextVmType, {
+      mountType: current.mountType,
+      rosetta: input.configuration.rosetta,
+    });
+    await this.requireAvailableVmType(nextVmType);
     if (input.configuration.diskGiB < current.diskGiB) {
       throw new ExpectedError(
         "runtime_disk_shrink_unsupported",
@@ -350,18 +387,21 @@ export class LimaDockerRuntime implements OverseerController {
       });
     }
     progress?.step("VM 리소스 수정 중");
-    await this.command(
-      "limactl",
-      [
-        "edit",
-        name,
-        `--cpus=${input.configuration.cpus}`,
-        `--memory=${input.configuration.memoryGiB}`,
-        `--disk=${input.configuration.diskGiB}`,
-        "--tty=false",
-      ],
-      { onOutput: progress?.output, timeoutMs: 120_000 },
-    );
+    const editArgs = [
+      "edit",
+      name,
+      `--cpus=${input.configuration.cpus}`,
+      `--memory=${input.configuration.memoryGiB}`,
+      `--disk=${input.configuration.diskGiB}`,
+    ];
+    if (nextVmType !== current.vmType) {
+      editArgs.push(`--vm-type=${nextVmType}`);
+    }
+    if (input.configuration.rosetta !== undefined && nextVmType === "vz") {
+      editArgs.push(`--rosetta=${input.configuration.rosetta}`);
+    }
+    editArgs.push("--tty=false");
+    await this.command("limactl", editArgs, { onOutput: progress?.output, timeoutMs: 120_000 });
     if (wasRunning) {
       progress?.step("Lima 인스턴스 시작 중");
       await this.command("limactl", ["start", name, "--tty=false", "--progress"], {
@@ -1290,7 +1330,7 @@ export class LimaDockerRuntime implements OverseerController {
     configuration: DockerEngineConfiguration,
     progress?: OperationProgress,
   ): Promise<RuntimeSnapshot> {
-    await this.requireAvailableVmType(configuration);
+    await this.requireAvailableVmType(configuration.vmType);
     const instance = await this.getInstance();
     if (!instance) {
       throw new ExpectedError(
@@ -1328,7 +1368,7 @@ export class LimaDockerRuntime implements OverseerController {
     configuration: DockerEngineConfiguration,
     progress?: OperationProgress,
   ): Promise<RuntimeSnapshot> {
-    await this.requireAvailableVmType(configuration);
+    await this.requireAvailableVmType(configuration.vmType);
     progress?.step("Lima 환경 만드는 중");
     await this.startNewInstance(this.instanceName, configuration, progress);
     this.instanceStore.markManaged(this.instanceName);
@@ -1355,8 +1395,8 @@ export class LimaDockerRuntime implements OverseerController {
     );
   }
 
-  private async requireAvailableVmType(configuration: DockerEngineConfiguration): Promise<void> {
-    if (configuration.vmType === "qemu" && !(await this.isQemuAvailable())) {
+  private async requireAvailableVmType(vmType: LimaVmType): Promise<void> {
+    if (vmType === "qemu" && !(await this.isQemuAvailable())) {
       throw new ExpectedError(
         "runtime_driver_unavailable",
         "QEMU를 찾을 수 없습니다. brew install qemu로 설치한 뒤 다시 시도하십시오.",
@@ -1526,6 +1566,21 @@ export class LimaDockerRuntime implements OverseerController {
     return instance;
   }
 
+  /** Builds limactl flags for the creation-only architecture/mount type and the rosetta toggle. */
+  private vmFeatureArgs(configuration: DockerEngineConfiguration): string[] {
+    const args: string[] = [];
+    if (configuration.arch && configuration.arch !== "auto") {
+      args.push(`--arch=${configuration.arch}`);
+    }
+    if (configuration.mountType && configuration.mountType !== "auto") {
+      args.push(`--mount-type=${configuration.mountType}`);
+    }
+    if (configuration.rosetta !== undefined) {
+      args.push(`--rosetta=${configuration.rosetta}`);
+    }
+    return args;
+  }
+
   private async startNewInstance(
     name: string,
     configuration: DockerEngineConfiguration,
@@ -1540,6 +1595,7 @@ export class LimaDockerRuntime implements OverseerController {
         `--cpus=${configuration.cpus}`,
         `--memory=${configuration.memoryGiB}`,
         `--disk=${configuration.diskGiB}`,
+        ...this.vmFeatureArgs(configuration),
         "--mount-writable",
         "template:docker",
         "--tty=false",
@@ -1665,11 +1721,21 @@ export class LimaDockerRuntime implements OverseerController {
         503,
       );
     }
+    const mountType = instance.config?.mountType;
+    const resolvedMountType =
+      mountType === "reverse-sshfs" || mountType === "9p" || mountType === "virtiofs"
+        ? mountType
+        : "auto";
+    const arch =
+      instance.arch === "aarch64" || instance.arch === "x86_64" ? instance.arch : undefined;
     return {
+      arch,
       cpus: instance.cpus,
       diskGiB: this.integerGibibytes(instance.disk, "디스크"),
       memoryGiB: this.integerGibibytes(instance.memory, "메모리"),
+      mountType: resolvedMountType,
       provider: "lima",
+      rosetta: instance.config?.rosetta?.enabled === true,
       vmType: instance.vmType,
     };
   }
