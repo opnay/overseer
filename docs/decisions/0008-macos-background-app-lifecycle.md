@@ -44,7 +44,7 @@
 - Compose와 QEMU 미설치는 필수 셋업 진입 사유가 아닙니다.
 - 셋업 필요·상태 확인 중·조회 실패 시 메뉴는 **Overseer 열기**, **Overseer 종료**만 표시합니다. 상태를 확인하면 VM·Compose 메뉴로 전환합니다.
 - Homebrew는 기존 공식 Terminal 설치 안내를 제공합니다. 로그인 자동 시작 등록 실패는 앱 진입을 중단하지 않습니다.
-- 자동·수동 검증 범위는 [macOS 실행·셋업 검증](../testing/macos-lifecycle.md)을 따릅니다.
+- 자동·수동 검증 범위는 [macOS 실행과 설정 검증](../app/macos-lifecycle-testing.md)을 따릅니다.
 
 ## 단일 실행 경계
 
