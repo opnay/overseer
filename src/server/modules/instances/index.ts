@@ -1,4 +1,5 @@
 export {
+  NATIVE_LIMA_ARCH,
   parseCreateRuntimeInstanceInput,
   parseDeleteRuntimeInstanceInput,
   parseDockerEngineConfiguration,
@@ -6,6 +7,7 @@ export {
   parseRuntimeStartInput,
   parseUpdateRuntimeInstanceInput,
   requireRuntimeInstanceName,
+  requireVmFeatureCompatibility,
 } from "./runtime-configuration.ts";
 export {
   MemoryRuntimeInstanceStore,

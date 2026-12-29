@@ -9,6 +9,7 @@ import { apiRequest } from "@/shared/api";
 import { useUrlSection } from "@/shared/lib/url-section";
 import { CommandBlock } from "@/shared/ui/command-block";
 import { SectionedWorkspace } from "@/shared/ui/sectioned-workspace";
+import { archLabel, mountTypeLabel } from "./instance-vm-labels.ts";
 import type { RuntimeInstanceHeaderState } from "./runtime-instance-header-actions.tsx";
 
 type InstanceDetailSection = "connection" | "overview" | "settings" | "terminal";
@@ -67,6 +68,11 @@ function vmType(instance: RuntimeInstanceSummary): string {
   if (instance.configuration?.vmType === "vz") return "Apple Virtualization (VZ)";
   if (instance.configuration?.vmType === "qemu") return "QEMU";
   return "확인 불가";
+}
+
+function rosettaLabel(instance: RuntimeInstanceSummary): string {
+  if (instance.configuration?.rosetta === true) return "사용";
+  return "미사용";
 }
 
 export function RuntimeInstanceDetailPage({
@@ -214,6 +220,12 @@ export function RuntimeInstanceDetailPage({
               <dl className="overseer-detail-definitions overseer-detail-definitions--wide">
                 <Definition label="실행 환경" value="Lima VM" />
                 <Definition label="VM 드라이버" value={vmType(instance)} />
+                <Definition label="아키텍처" value={archLabel(instance.configuration?.arch)} />
+                <Definition
+                  label="마운트 타입"
+                  value={mountTypeLabel(instance.configuration?.mountType)}
+                />
+                <Definition label="Rosetta" value={rosettaLabel(instance)} />
               </dl>
             </section>
             <section className="overseer-detail-section">
