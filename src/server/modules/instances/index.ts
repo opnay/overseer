@@ -1,4 +1,5 @@
 export {
+  NATIVE_LIMA_ARCH,
   parseCreateRuntimeInstanceInput,
   parseDeleteRuntimeInstanceInput,
   parseDockerEngineConfiguration,

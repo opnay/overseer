@@ -8,11 +8,13 @@ export interface LimaSelectOption {
 }
 
 export function LimaSelectField({
+  description,
   label,
   onChange,
   options,
   value,
 }: {
+  description?: string;
   label: string;
   onChange(value: string): void;
   options: LimaSelectOption[];
@@ -47,6 +49,7 @@ export function LimaSelectField({
           </Select.Positioner>
         </Select.Portal>
       </Select.Root>
+      {description ? <Field.Description>{description}</Field.Description> : null}
     </Field.Root>
   );
 }

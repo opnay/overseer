@@ -1387,7 +1387,20 @@ describe("App", () => {
       const url = String(input);
       if (url.endsWith("/api/startup")) return jsonResponse(startupSnapshot());
       if (url.endsWith("/api/startup/updates")) return jsonResponse(toolUpdateSnapshot());
-      if (url.endsWith("/api/runtime/configuration")) return jsonResponse(dockerEngineSnapshot());
+      if (url.endsWith("/api/runtime/configuration"))
+        return jsonResponse({
+          ...dockerEngineSnapshot(),
+          nativeArch: "aarch64",
+          archs: [
+            { available: true, label: "자동", value: "auto" },
+            { available: true, label: "x86_64", value: "x86_64" },
+          ],
+          mountTypes: [
+            { available: true, label: "자동", value: "auto" },
+            { available: true, label: "9p", value: "9p" },
+            { available: true, label: "virtiofs", value: "virtiofs" },
+          ],
+        });
       if (url.endsWith("/api/runtime/instances")) {
         if (init?.method === "POST") return jsonResponse({ operation: accepted }, 202);
         return jsonResponse(runtimeInstancesSnapshot());
@@ -1421,11 +1434,32 @@ describe("App", () => {
     const dialog = await screen.findByRole("dialog", { name: "VM 인스턴스 만들기" });
     await user.click(within(dialog).getByRole("button", { name: "옵션" }));
     expect(within(dialog).getByLabelText("실행 환경")).toBeDisabled();
+    await user.click(within(dialog).getByRole("combobox", { name: "아키텍처" }));
+    expect(await screen.findByRole("option", { name: "x86_64" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    await user.click(within(dialog).getByRole("combobox", { name: "마운트 타입" }));
+    expect(await screen.findByRole("option", { name: "9p" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
     await user.click(within(dialog).getByRole("combobox", { name: "VM 드라이버" }));
     const qemuOption = await screen.findByRole("option", { name: /QEMU/ });
     expect(qemuOption).not.toHaveAttribute("aria-disabled", "true");
     await user.click(qemuOption);
     expect(await within(dialog).findByText("QEMU가 설치되지 않았습니다.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("combobox", { name: "아키텍처" }));
+    await user.click(await screen.findByRole("option", { name: "x86_64" }));
+    expect(within(dialog).queryByText("QEMU가 설치되지 않았습니다.")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("combobox", { name: "마운트 타입" }));
+    expect(await screen.findByRole("option", { name: "virtiofs" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(await screen.findByRole("option", { name: "9p" }));
     await user.click(within(dialog).getByRole("combobox", { name: "VM 드라이버" }));
     await user.click(await screen.findByRole("option", { name: /Apple Virtualization/ }));
     expect(within(dialog).queryByText("QEMU가 설치되지 않았습니다.")).not.toBeInTheDocument();
@@ -2119,7 +2153,9 @@ describe("App", () => {
       if (url.endsWith("/api/runtime/instances") && !init?.method) {
         return jsonResponse(
           runtimeInstancesSnapshot([
-            runtimeInstance(),
+            runtimeInstance({
+              configuration: { ...dockerEngineSnapshot().configuration, rosetta: true },
+            }),
             runtimeInstance({ active: false, managed: false, name: "external" }),
           ]),
         );
@@ -2161,6 +2197,14 @@ describe("App", () => {
     await user.click(await screen.findByRole("button", { name: "overseer 인스턴스 메뉴" }));
     await user.click(await screen.findByRole("menuitem", { name: "수정" }));
     const editDialog = await screen.findByRole("dialog", { name: "overseer 인스턴스 수정" });
+    await user.click(within(editDialog).getByRole("button", { name: "옵션" }));
+    expect(within(editDialog).getByText(/먼저 Rosetta를 끄고 저장/)).toBeInTheDocument();
+    await user.click(within(editDialog).getByRole("combobox", { name: "VM 드라이버" }));
+    expect(await screen.findByRole("option", { name: "QEMU" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
     const cpus = within(editDialog).getByLabelText("CPU");
     expect(cpus).toHaveValue("4");
     expect(within(editDialog).getByRole("button", { name: "저장" })).toBeDisabled();
@@ -2183,7 +2227,7 @@ describe("App", () => {
         String(request).endsWith("/api/runtime/instances/overseer") && init?.method === "PATCH",
     );
     expect(JSON.parse(String(updateCall?.[1]?.body))).toEqual({
-      configuration: { cpus: 6, diskGiB: 100, memoryGiB: 4, rosetta: false, vmType: "vz" },
+      configuration: { cpus: 6, diskGiB: 100, memoryGiB: 4 },
     });
 
     await user.click(screen.getByRole("button", { name: "overseer 인스턴스 메뉴" }));

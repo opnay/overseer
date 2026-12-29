@@ -4,11 +4,12 @@ import {
   parseUpdateRuntimeInstanceInput,
 } from "../src/server/modules/instances/index.ts";
 
+const nativeArch = process.arch === "arm64" ? "aarch64" : "x86_64";
 describe("runtime instance configuration parsing", () => {
   it("accepts rosetta, mount type, and architecture on creation", () => {
     const input = parseCreateRuntimeInstanceInput({
       configuration: {
-        arch: "aarch64",
+        arch: nativeArch,
         cpus: 4,
         diskGiB: 100,
         memoryGiB: 4,
@@ -20,11 +21,30 @@ describe("runtime instance configuration parsing", () => {
       name: "dev",
     });
     expect(input.configuration).toMatchObject({
-      arch: "aarch64",
+      arch: nativeArch,
       mountType: "virtiofs",
       rosetta: true,
     });
   });
+
+  it.each([{ mountType: "9p" }, { arch: nativeArch === "aarch64" ? "x86_64" : "aarch64" }])(
+    "rejects incompatible VZ configuration %o",
+    (option) => {
+      expect(() =>
+        parseCreateRuntimeInstanceInput({
+          name: "dev",
+          configuration: {
+            cpus: 4,
+            diskGiB: 100,
+            memoryGiB: 4,
+            provider: "lima",
+            vmType: "vz",
+            ...option,
+          },
+        }),
+      ).toThrow("드라이버");
+    },
+  );
 
   it("rejects Rosetta on a QEMU instance", () => {
     expect(() =>

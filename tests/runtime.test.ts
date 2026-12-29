@@ -9,6 +9,8 @@ import type {
 } from "../src/server/modules/compose/index.ts";
 import { MemoryRuntimeInstanceStore } from "../src/server/modules/instances/index.ts";
 
+const nativeArch = process.arch === "arm64" ? "aarch64" : "x86_64";
+const foreignArch = nativeArch === "aarch64" ? "x86_64" : "aarch64";
 const limaRow = "overseer\tRunning\t/tmp/overseer\n";
 
 function limaDetails(
@@ -20,13 +22,14 @@ function limaDetails(
     memory: number;
     mountType: string;
     name: string;
+    legacyRosetta: boolean;
     rosetta: boolean;
     status: string;
     vmType: string;
     writable: boolean;
   }> = {},
 ) {
-  const { arch, mountType, rosetta, ...values } = {
+  const { arch, mountType, legacyRosetta, rosetta, ...values } = {
     arch: undefined as string | undefined,
     cpus: 4,
     dir: "/tmp/overseer",
@@ -58,7 +61,8 @@ function limaDetails(
           hostSocket: `${values.dir}/sock/docker.sock`,
         },
       ],
-      ...(rosetta === undefined ? {} : { rosetta: { enabled: rosetta } }),
+      ...(legacyRosetta === undefined ? {} : { rosetta: { enabled: legacyRosetta } }),
+      ...(rosetta === undefined ? {} : { vmOpts: { vz: { rosetta: { enabled: rosetta } } } }),
     },
     name: values.name,
   });
@@ -1163,7 +1167,7 @@ describe("LimaDockerRuntime Docker Engine configuration", () => {
     const runtime = new LimaDockerRuntime(command);
 
     await runtime.startRuntime(undefined, {
-      arch: "aarch64",
+      arch: nativeArch,
       cpus: 4,
       diskGiB: 100,
       memoryGiB: 4,
@@ -1181,7 +1185,7 @@ describe("LimaDockerRuntime Docker Engine configuration", () => {
         "--cpus=4",
         "--memory=4",
         "--disk=100",
-        "--arch=aarch64",
+        `--arch=${nativeArch}`,
         "--mount-type=virtiofs",
         "--rosetta=true",
         "--mount-writable",
@@ -1191,6 +1195,102 @@ describe("LimaDockerRuntime Docker Engine configuration", () => {
       ],
       executable: "limactl",
     });
+  });
+
+  it.each([
+    { rosetta: true, legacyRosetta: undefined, requested: undefined, expected: true },
+    { rosetta: true, legacyRosetta: undefined, requested: true, expected: true },
+    { rosetta: undefined, legacyRosetta: true, requested: undefined, expected: true },
+    { rosetta: false, legacyRosetta: true, requested: undefined, expected: false },
+    { rosetta: true, legacyRosetta: undefined, requested: false, expected: true },
+  ])(
+    "preserves Rosetta unless explicitly changed %o",
+    async ({ rosetta, legacyRosetta, requested, expected }) => {
+      const store = new MemoryRuntimeInstanceStore();
+      store.markManaged("overseer");
+      const docker = dockerContextResponder("unix:///tmp/overseer/sock/docker.sock");
+      const command: CommandRunner = vi.fn(async (executable, args) => {
+        if (executable === "docker") return docker(args);
+        return { stderr: "", stdout: limaDetails({ rosetta, legacyRosetta, status: "Stopped" }) };
+      });
+      const runtime = new LimaDockerRuntime(command, undefined, undefined, undefined, store);
+      expect((await runtime.getDockerEngineConfiguration()).configuration.rosetta).toBe(expected);
+      await runtime.updateRuntimeInstance("overseer", {
+        configuration: { cpus: 6, diskGiB: 100, memoryGiB: 4, rosetta: requested },
+      });
+      expect(command).toHaveBeenCalledWith(
+        "limactl",
+        [
+          "edit",
+          "overseer",
+          "--cpus=6",
+          "--memory=4",
+          "--disk=100",
+          ...(requested === false ? ["--rosetta=false"] : []),
+          "--tty=false",
+        ],
+        expect.any(Object),
+      );
+    },
+  );
+
+  it.each([
+    { existing: { vmType: "qemu", mountType: "9p" }, driver: "vz", error: "9p" },
+    { existing: { vmType: "qemu", arch: foreignArch }, driver: "vz", error: "아키텍처" },
+    { existing: { vmType: "vz", rosetta: true }, driver: "qemu", error: "Rosetta" },
+    { existing: { vmType: "qemu", arch: foreignArch }, driver: "qemu", error: "QEMU" },
+  ] as const)(
+    "rejects unsafe edits before stopping a running VM %o",
+    async ({ existing, driver, error }) => {
+      const store = new MemoryRuntimeInstanceStore();
+      store.markManaged("dev");
+      const command: CommandRunner = vi.fn(async (executable) => {
+        if (executable === `qemu-system-${foreignArch}`)
+          throw commandFailure(executable, "missing");
+        return { stderr: "", stdout: limaDetails({ ...existing, name: "dev" }) };
+      });
+      const runtime = new LimaDockerRuntime(command, undefined, undefined, undefined, store);
+      await expect(
+        runtime.updateRuntimeInstance("dev", {
+          configuration: { cpus: 6, diskGiB: 100, memoryGiB: 4, vmType: driver, rosetta: false },
+        }),
+      ).rejects.toThrow(error);
+      expect(
+        vi
+          .mocked(command)
+          .mock.calls.filter(([exe]) => exe === "limactl")
+          .map(([, args]) => args[0]),
+      ).toEqual(["list"]);
+    },
+  );
+
+  it.each([
+    { vmType: "vz", mountType: "9p" },
+    { vmType: "vz", arch: foreignArch },
+    { vmType: "qemu", arch: foreignArch },
+  ] as const)("validates before deleting an existing VM %o", async (option) => {
+    const command: CommandRunner = vi.fn(async (executable) => {
+      if (executable === `qemu-system-${foreignArch}`) throw commandFailure(executable, "missing");
+      return { stderr: "", stdout: limaRow };
+    });
+    const runtime = new LimaDockerRuntime(command);
+    await expect(
+      runtime.recreateRuntime({ ...dockerEngineConfiguration, ...option }),
+    ).rejects.toThrow(/9p|아키텍처|QEMU/);
+    expect(vi.mocked(command).mock.calls.some(([exe]) => exe === "limactl")).toBe(false);
+  });
+
+  it("probes the selected QEMU guest independently of the host binary", async () => {
+    const command: CommandRunner = vi.fn(async (executable, args) => {
+      if (executable === `qemu-system-${foreignArch}`) return { stderr: "", stdout: "QEMU" };
+      if (executable === "limactl" && args[0] === "list")
+        throw commandFailure("limactl list", "No instance matching overseer found.");
+      throw commandFailure(executable, "missing");
+    });
+    const snapshot = await new LimaDockerRuntime(command).getDockerEngineConfiguration();
+    expect(snapshot.nativeArch).toBe(nativeArch);
+    expect(snapshot.vmTypes.find((option) => option.value === "qemu")?.available).toBe(false);
+    expect(snapshot.archs?.find((option) => option.value === foreignArch)?.available).toBe(true);
   });
 
   it("edits Rosetta on a stopped managed instance", async () => {

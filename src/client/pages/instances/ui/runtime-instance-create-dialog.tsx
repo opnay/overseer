@@ -15,6 +15,7 @@ import type {
   LimaVmType,
 } from "@contracts/contracts.ts";
 import { apiRequest } from "@/shared/api";
+import { isForeignArch, isQemuMissing, supportsMount } from "./instance-vm-options.ts";
 import { LimaSelectField } from "./lima-select-field.tsx";
 import { RuntimeInstanceResourceFields } from "./runtime-instance-resource-fields.tsx";
 
@@ -82,8 +83,7 @@ export function RuntimeInstanceCreateDialog({
       ? "VZ 드라이버에서만 사용할 수 있습니다."
       : snapshot?.rosettaUnavailableReason;
   const qemuMissing =
-    configuration.vmType === "qemu" &&
-    snapshot?.vmTypes.some(({ available, value }) => value === "qemu" && !available);
+    configuration.vmType === "qemu" && isQemuMissing(snapshot, configuration.arch);
 
   return (
     <Dialog.Root
@@ -167,10 +167,13 @@ export function RuntimeInstanceCreateDialog({
                           onChange={(value) =>
                             setConfiguration((current) => ({
                               ...current,
-                              mountType:
-                                value === "qemu" && current.mountType === "virtiofs"
+                              arch:
+                                value === "vz" && isForeignArch(snapshot, current.arch)
                                   ? "auto"
-                                  : current.mountType,
+                                  : current.arch,
+                              mountType: supportsMount(value as LimaVmType, current.mountType)
+                                ? current.mountType
+                                : "auto",
                               rosetta: value === "qemu" ? false : current.rosetta,
                               vmType: value as LimaVmType,
                             }))
@@ -182,14 +185,28 @@ export function RuntimeInstanceCreateDialog({
                           value={configuration.vmType}
                         />
                         <LimaSelectField
+                          description={
+                            configuration.vmType === "vz"
+                              ? "VZ는 Mac과 같은 아키텍처만 지원합니다."
+                              : undefined
+                          }
                           label="아키텍처"
                           onChange={(value) =>
                             setConfiguration((current) => ({ ...current, arch: value as LimaArch }))
                           }
-                          options={snapshot?.archs ?? []}
+                          options={(snapshot?.archs ?? []).map((option) =>
+                            configuration.vmType === "vz" && isForeignArch(snapshot, option.value)
+                              ? { ...option, available: false }
+                              : option,
+                          )}
                           value={configuration.arch ?? "auto"}
                         />
                         <LimaSelectField
+                          description={
+                            configuration.vmType === "vz"
+                              ? "9p는 QEMU에서만 사용할 수 있습니다."
+                              : "virtiofs는 VZ에서만 사용할 수 있습니다."
+                          }
                           label="마운트 타입"
                           onChange={(value) =>
                             setConfiguration((current) => ({
@@ -198,7 +215,7 @@ export function RuntimeInstanceCreateDialog({
                             }))
                           }
                           options={(snapshot?.mountTypes ?? []).map((option) =>
-                            configuration.vmType === "qemu" && option.value === "virtiofs"
+                            !supportsMount(configuration.vmType, option.value)
                               ? { ...option, available: false }
                               : option,
                           )}

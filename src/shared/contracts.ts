@@ -39,6 +39,7 @@ export interface DockerEngineConfigurationSnapshot {
   dockerCli: DockerCliIntegrationSnapshot;
   /** Omitted by older servers; the create form falls back to the Lima default. */
   mountTypes?: DockerEngineConfigurationOption<LimaMountType>[];
+  nativeArch?: Exclude<LimaArch, "auto">;
   providers: DockerEngineConfigurationOption<DockerEngineProvider>[];
   /** Rosetta for Linux requires Apple Silicon; omitted when the server does not report it. */
   rosettaAvailable?: boolean;

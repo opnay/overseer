@@ -2,6 +2,7 @@ import type {
   CreateRuntimeInstanceInput,
   DeleteRuntimeInstanceInput,
   DockerEngineConfiguration,
+  LimaArch,
   LimaMountType,
   LimaVmType,
   RecreateDockerEngineInput,
@@ -10,6 +11,7 @@ import type {
 import { isRuntimeInstanceName } from "../../../shared/validation.ts";
 import { ExpectedError } from "../../core/errors.ts";
 
+export const NATIVE_LIMA_ARCH = process.arch === "arm64" ? "aarch64" : "x86_64";
 const MIN_DISK_GIB = 10;
 const LIMA_MOUNT_TYPES = ["auto", "reverse-sshfs", "9p", "virtiofs"] as const;
 const LIMA_ARCHS = ["auto", "aarch64", "x86_64"] as const;
@@ -72,11 +74,29 @@ function parseOptionalVmType(value: unknown): LimaVmType | undefined {
   return value;
 }
 
-/** Rosetta and virtiofs mounts require the VZ driver; callers own the instance's vmType. */
 export function requireVmFeatureCompatibility(
   vmType: LimaVmType,
-  configuration: { mountType?: LimaMountType; rosetta?: boolean },
+  configuration: { arch?: LimaArch; mountType?: LimaMountType; rosetta?: boolean },
 ): void {
+  if (vmType === "vz" && configuration.mountType === "9p") {
+    throw new ExpectedError(
+      "runtime_feature_unsupported",
+      "9p 마운트는 QEMU 드라이버에서만 사용할 수 있습니다.",
+      409,
+    );
+  }
+  if (
+    vmType === "vz" &&
+    configuration.arch &&
+    configuration.arch !== "auto" &&
+    configuration.arch !== NATIVE_LIMA_ARCH
+  ) {
+    throw new ExpectedError(
+      "runtime_feature_unsupported",
+      "VZ 드라이버는 호스트와 같은 아키텍처만 사용할 수 있습니다.",
+      409,
+    );
+  }
   if (configuration.rosetta === true && vmType !== "vz") {
     throw new ExpectedError(
       "runtime_feature_unsupported",
@@ -112,7 +132,7 @@ export function parseDockerEngineConfiguration(value: unknown): DockerEngineConf
   const mountType = parseOptionalLimaValue(input.mountType, LIMA_MOUNT_TYPES, "마운트 타입");
   const rosetta = parseOptionalRosetta(input.rosetta);
   const arch = parseOptionalLimaValue(input.arch, LIMA_ARCHS, "아키텍처");
-  requireVmFeatureCompatibility(input.vmType, { mountType, rosetta });
+  requireVmFeatureCompatibility(input.vmType, { arch, mountType, rosetta });
   return {
     arch,
     cpus: positiveInteger(input.cpus, "CPU"),

@@ -19,6 +19,7 @@ import type {
 } from "@contracts/contracts.ts";
 import { apiRequest } from "@/shared/api";
 import { archLabel, mountTypeLabel } from "./instance-vm-labels.ts";
+import { isForeignArch, isQemuMissing, supportsMount } from "./instance-vm-options.ts";
 import { LimaSelectField } from "./lima-select-field.tsx";
 import { RuntimeInstanceResourceFields } from "./runtime-instance-resource-fields.tsx";
 
@@ -111,18 +112,29 @@ export function RuntimeInstanceActions({
     if (!resources) return;
     setFormError(undefined);
     try {
-      await onUpdate(instance.name, { configuration: { ...resources, rosetta, vmType } });
+      await onUpdate(instance.name, {
+        configuration: {
+          ...resources,
+          ...(rosetta !== initialRosetta ? { rosetta } : {}),
+          ...(vmType !== initialVmType ? { vmType } : {}),
+        },
+      });
       setEditOpen(false);
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "인스턴스를 수정하지 못했습니다.");
     }
   };
 
-  const qemuMissing =
-    vmType === "qemu" &&
-    (configurationSnapshot?.vmTypes ?? []).some(
-      ({ available, value }) => value === "qemu" && !available,
-    );
+  const { arch, mountType } = instance.configuration ?? {};
+  const qemuMissing = vmType === "qemu" && isQemuMissing(configurationSnapshot, arch);
+  const otherVmType = initialVmType === "vz" ? "qemu" : "vz";
+  const switchRestriction = !supportsMount(otherVmType, mountType)
+    ? `${mountType} 마운트는 ${otherVmType === "vz" ? "VZ" : "QEMU"}에서 사용할 수 없습니다.`
+    : otherVmType === "vz" && isForeignArch(configurationSnapshot, arch)
+      ? "VZ는 Mac과 같은 아키텍처만 지원합니다."
+      : otherVmType === "qemu" && initialRosetta
+        ? "QEMU로 전환하려면 먼저 Rosetta를 끄고 저장하세요."
+        : undefined;
 
   return (
     <>
@@ -225,6 +237,7 @@ export function RuntimeInstanceActions({
                       <Accordion.Panel>
                         <div className="overseer-settings-grid">
                           <LimaSelectField
+                            description={switchRestriction}
                             label="VM 드라이버"
                             onChange={(value) => {
                               const next = value as LimaVmType;
@@ -232,7 +245,10 @@ export function RuntimeInstanceActions({
                               if (next === "qemu") setRosetta(false);
                             }}
                             options={(configurationSnapshot?.vmTypes ?? FALLBACK_VM_TYPES).map(
-                              (option) => ({ ...option, available: true }),
+                              (option) => ({
+                                ...option,
+                                available: option.value === initialVmType || !switchRestriction,
+                              }),
                             )}
                             value={vmType}
                           />
@@ -280,6 +296,7 @@ export function RuntimeInstanceActions({
                   disabled={
                     busy ||
                     !resources ||
+                    (vmType !== initialVmType && Boolean(switchRestriction)) ||
                     (resourcesEqual(resources, initialResources) &&
                       rosetta === initialRosetta &&
                       vmType === initialVmType)

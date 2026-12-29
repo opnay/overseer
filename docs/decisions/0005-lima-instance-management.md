@@ -12,7 +12,8 @@
 - Docker socket forwarding과 지원 VM 드라이버가 확인된 인스턴스만 호환 대상으로 봅니다. macOS 홈 공유도 writable이면 준비 완료입니다.
 - 외부에서 만든 호환 인스턴스는 준비·선택·시작·중지할 수 있지만 Overseer가 자원 수정·삭제·재생성하지 않습니다.
 - 새 인스턴스는 사용자가 지정한 이름, VZ 또는 QEMU, CPU·메모리·디스크와 `template:docker`로 만들고 Overseer 관리 대상으로 기록합니다.
-- Overseer 관리 인스턴스의 CPU·메모리·디스크·VM 드라이버·Rosetta 수정은 실행 중이면 `stop → edit → start`로 적용하고, 디스크 축소는 거부합니다. virtiofs 마운트 인스턴스의 QEMU 전환은 거부합니다.
+- Overseer 관리 인스턴스의 CPU·메모리·디스크·VM 드라이버·Rosetta 수정은 실행 중이면 `stop → edit → start`로 적용하고, 디스크 축소는 거부합니다. 자원만 수정할 때는 기존 Rosetta 설정을 유지합니다.
+- VM을 중지하거나 삭제하기 전에 대상 드라이버와 설정의 호환성을 확인합니다. VZ는 호스트와 같은 아키텍처만 지원하고 9p를 사용할 수 없습니다. QEMU는 게스트 아키텍처에 맞는 실행 파일이 필요하며 virtiofs와 Rosetta를 사용할 수 없습니다. Rosetta를 사용 중이면 VZ에서 먼저 끄고 저장한 뒤 QEMU로 전환합니다.
 - Overseer 관리 인스턴스 삭제는 인스턴스 이름 확인 후 `stop → delete`로 실행하며 성공한 뒤 관리·활성 메타데이터를 정리합니다.
 - 실행 환경은 현재 Lima VM 단일 옵션이므로 Select를 비활성화합니다. 구현이 추가될 때 같은 가상화 설정 경계에서 확장합니다.
 - macOS Docker context 이름은 `overseer`로 유지하고 활성 인스턴스가 바뀔 때 socket endpoint만 갱신합니다.
