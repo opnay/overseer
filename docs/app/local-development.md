@@ -19,6 +19,11 @@ City DS는 GitHub Packages의 `@opnay/city-ds-react@0.3.0`을 사용합니다. �
 ```sh
 gh auth refresh -s read:packages
 npm config set //npm.pkg.github.com/:_authToken "$(gh auth token)" --location=user
+```
+
+저장소를 복제한 뒤 프로젝트 루트에서 의존성을 설치합니다.
+
+```sh
 pnpm install --frozen-lockfile
 ```
 

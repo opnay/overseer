@@ -18,7 +18,7 @@
 
 생성·편집 입력은 복수 포트, 환경 변수, 명령 인수, named volume, 네트워크, 재시작 정책, CPU·메모리, hostname과 label을 지원합니다. 지정하거나 자동 배정하는 호스트 포트는 `127.0.0.1`에 게시합니다. 연결에 사용할 마운트는 named volume으로 제한합니다. 상세의 bind mount는 기존 호스트 소스 경로와 액세스 모드를 표시하며 편집할 수 없습니다. 생성·편집 입력 범위는 privileged, device, host network를 제외합니다. [라우트](../../../src/server/app/routes/container-routes.ts) · [입력 검증](../../../src/server/modules/containers/container-spec.ts)
 
-이름·재시작 정책·CPU·메모리는 Docker에서 직접 수정합니다. 다른 설정으로 컨테이너를 교체하는 작업은 Overseer가 만든 컨테이너에 한해 지원합니다. 새 컨테이너 생성 또는 시작이 실패하면 임시 보관한 컨테이너의 이름과 실행 상태를 복구합니다. 컨테이너 삭제를 실행하기 전 UI에서 확인합니다. [컨테이너 서비스](../../../src/server/modules/containers/docker-container-service.ts) · [컨테이너 화면](../../../src/client/pages/containers/ui/ContainersPage.tsx) · [런타임 테스트](../../../tests/runtime.test.ts)
+이름·재시작 정책·CPU·메모리는 Docker에서 직접 수정합니다. 다른 설정으로 컨테이너를 교체하는 작업은 Overseer가 만든 컨테이너에 한해 지원합니다. 새 컨테이너 생성 또는 시작이 실패하면 임시 보관한 컨테이너의 이름과 실행 상태 복구를 시도합니다. 컨테이너 삭제를 실행하기 전 UI에서 확인합니다. [컨테이너 서비스](../../../src/server/modules/containers/docker-container-service.ts) · [컨테이너 화면](../../../src/client/pages/containers/ui/ContainersPage.tsx) · [런타임 테스트](../../../tests/runtime.test.ts)
 
 ## 이미지
 
@@ -75,13 +75,15 @@ UI는 태그 제거와 이미지 ID 전체 삭제를 별도 확인 작업으로 
 | `POST /api/compose/builder`                        | 폼 또는 직접 작성한 YAML 등록 작업 접수                |
 | `GET /api/compose/projects/:name/builder`          | 저장된 입력, YAML과 config hash 조회                   |
 | `PATCH /api/compose/projects/:name/builder`        | `expectedConfigHash`와 새 입력으로 구성 수정 작업 접수 |
-| `DELETE /api/compose/projects/:name/builder`       | 등록 해제 작업 접수                                    |
+| `DELETE /api/compose/projects/:name/builder`       | 등록 정보와 로컬 프로젝트 디렉터리 삭제 작업 접수      |
 | `POST /api/compose/remote`                         | `url`과 선택적인 `name`으로 URL 등록 작업 접수         |
 | `POST /api/compose/projects/:name/remote/check`    | 조건부 HTTP 요청과 content hash로 변경 확인 작업 접수  |
 | `POST /api/compose/projects/:name/remote/update`   | 변경된 파일을 현재 파일로 승격하는 작업 접수           |
-| `DELETE /api/compose/projects/:name/remote`        | URL 프로젝트 등록 해제 작업 접수                       |
+| `DELETE /api/compose/projects/:name/remote`        | 등록 정보와 로컬 프로젝트 디렉터리 삭제 작업 접수      |
 
-폼 등록은 `mode: "form"`과 `spec`, 직접 작성한 YAML은 `mode: "yaml"`, `name`, `yaml`을 받습니다. 폼은 이미지 기반 서비스와 named volume을 지원하고 호스트 포트를 `127.0.0.1`에 게시합니다. YAML 등록은 1MiB 이하의 Compose 파일을 받습니다. 등록과 URL 업데이트 적용은 구성 파일을 저장하며, 실행은 별도의 `up` 작업으로 요청합니다. 이미 리소스가 올라간 프로젝트는 `down` 이후 폼·YAML 구성을 수정하거나 등록을 해제할 수 있습니다. [Compose 라우트](../../../src/server/app/routes/compose-routes.ts) · [등록 테스트](../../../tests/compose-builder.test.ts)
+**두 DELETE 요청 모두 프로젝트 디렉터리 안의 데이터까지 삭제합니다.** 상대 경로로 연결한 `./data` 같은 디렉터리도 삭제됩니다. Docker의 named volume과 이미지는 유지됩니다.
+
+폼 등록은 `mode: "form"`과 `spec`, 직접 작성한 YAML은 `mode: "yaml"`, `name`, `yaml`을 받습니다. 폼은 이미지 기반 서비스와 named volume을 지원하고 호스트 포트를 `127.0.0.1`에 게시합니다. YAML 등록은 1MiB 이하의 Compose 파일을 받습니다. 등록과 URL 업데이트 적용은 구성 파일을 저장하며, 실행은 별도의 `up` 작업으로 요청합니다. 이미 리소스가 올라간 프로젝트는 `down` 이후 폼·YAML 구성을 수정하거나 프로젝트를 삭제할 수 있습니다. [Compose 라우트](../../../src/server/app/routes/compose-routes.ts) · [등록 테스트](../../../tests/compose-builder.test.ts)
 
 URL 등록에는 인증 정보가 없는 공개 HTTPS만 허용합니다. 리다이렉트마다 공개 주소인지 확인하고 각 요청의 제한 시간은 15초, 리다이렉트는 최대 3회, 응답은 최대 1MiB입니다. URL 파일에 `build.context`가 있으면 등록과 업데이트 확인을 할 수 있으며, 로컬 소스가 필요한 `up`은 실패합니다. [URL 등록 구현](../../../src/server/modules/compose/remote-compose.ts) · [URL 등록 테스트](../../../tests/remote-compose.test.ts)
 

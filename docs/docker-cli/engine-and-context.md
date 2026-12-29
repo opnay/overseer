@@ -35,7 +35,7 @@ docker compose version
 
 실행 중인 활성 VM에서 저장할 수 있습니다. 각 섹션은 VM의 rootless Docker가 사용하는 `~/.config/docker/daemon.json`의 최신 내용에 병합됩니다. 폼에 없는 키는 고급 JSON에 보존되며 폼과 고급 JSON에 같은 키를 지정할 수 없습니다. 데이터 경로, 스토리지 백엔드, daemon socket, cgroup, iptables와 OCI runtime은 구조화 폼의 대상에서 제외됩니다.
 
-저장 시 `dockerd --validate`를 통과한 설정을 적용하고 Docker 서비스만 다시 시작합니다. 서비스 재시작 또는 Docker socket 연결 확인이 실패하면 이전 설정을 복구합니다. 기본 로그 설정은 새 컨테이너부터, 주소 풀 변경은 새 네트워크부터 적용됩니다. Live restore의 보호 범위는 Docker daemon 중단까지입니다. [Rootless Docker daemon 설정 결정](../decisions/0004-docker-daemon-configuration.md)
+저장 시 `dockerd --validate`를 통과한 설정을 적용하고 Docker 서비스만 다시 시작합니다. 서비스 재시작 또는 Docker socket 연결 확인이 실패하면 이전 설정 복구를 시도합니다. 기본 로그 설정은 새 컨테이너부터, 주소 풀 변경은 새 네트워크부터 적용됩니다. Live restore의 보호 범위는 Docker daemon 중단까지입니다. [Rootless Docker daemon 설정 결정](../decisions/0004-docker-daemon-configuration.md)
 
 ### 컨테이너에서 macOS 접근
 

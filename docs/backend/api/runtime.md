@@ -34,10 +34,10 @@ HTTP 경로에는 `/api`를 붙입니다. 변경 요청이 큐에 접수되면 `
 
 ## Docker daemon
 
-| 요청                                               | 동작                                                         |
-| -------------------------------------------------- | ------------------------------------------------------------ |
-| `GET /api/runtime/engine/configuration`            | rootless Docker daemon 설정과 변경 가능 여부 조회            |
-| `PATCH /api/runtime/engine/configuration`          | daemon 설정 검증·적용 작업 접수. 적용 실패 시 이전 파일 복구 |
-| `PATCH /api/runtime/engine/configuration/:section` | 최신 daemon 설정에 선택 섹션의 변경을 병합하는 작업 접수     |
+| 요청                                               | 동작                                                              |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| `GET /api/runtime/engine/configuration`            | rootless Docker daemon 설정과 변경 가능 여부 조회                 |
+| `PATCH /api/runtime/engine/configuration`          | daemon 설정 검증·적용 작업 접수. 적용 실패 시 이전 파일 복구 시도 |
+| `PATCH /api/runtime/engine/configuration/:section` | 최신 daemon 설정에 선택 섹션의 변경을 병합하는 작업 접수          |
 
 섹션은 `advanced`, `logging`, `network`, `proxy`, `registry`, `stability`, `transfer`입니다. 변경 작업은 실행 중인 활성 VM을 대상으로 하며 Docker daemon을 다시 시작합니다. [daemon 계약](../../../src/shared/contracts.ts) · [검증과 병합](../../../src/server/modules/engine/docker-daemon-configuration.ts) · [daemon 테스트](../../../tests/docker-daemon-configuration.test.ts)

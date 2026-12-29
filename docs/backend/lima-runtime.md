@@ -18,6 +18,6 @@ Overseer는 로컬 Lima VM의 rootless Docker Engine을 사용합니다. 여러 
 
 ## Docker daemon과 macOS 연결
 
-daemon 설정은 활성 VM의 `~/.config/docker/daemon.json`에서 읽습니다. 적용할 JSON을 검증한 뒤 파일을 교체하고 Docker Engine을 재시작합니다. 적용 후 재시작이나 연결 확인이 실패하면 이전 파일을 복원합니다. [daemon 설정 API](api/runtime.md#docker-daemon) · [daemon 적용 테스트](../../tests/runtime.test.ts)
+daemon 설정은 활성 VM의 `~/.config/docker/daemon.json`에서 읽습니다. 적용할 JSON을 검증한 뒤 파일을 교체하고 Docker Engine을 재시작합니다. 적용 후 재시작이나 연결 확인이 실패하면 이전 파일 복원을 시도합니다. [daemon 설정 API](api/runtime.md#docker-daemon) · [daemon 적용 테스트](../../tests/runtime.test.ts)
 
 새 관리 VM과 최초 전환 대상인 기존 관리 VM은 VM 안의 `host.lima.internal`에서 확인한 주소를 Docker `host-gateway`에 연결합니다. 실행 중인 기존 VM의 전환은 작업 이력에 기록하며, 중지된 관리 VM은 다음 시작 때 전환합니다. 완료 표시는 VM 안에 저장되어 이후 사용자가 변경한 설정을 유지합니다. 기존 Compose 컨테이너에 변경된 주소를 적용하려면 다시 생성해야 합니다. [마이그레이션 작업](../../src/server/app/runtime-migrations.ts) · [마이그레이션 테스트](../../tests/runtime-migrations.test.ts) · [host-gateway 테스트](../../tests/host-gateway.test.ts)

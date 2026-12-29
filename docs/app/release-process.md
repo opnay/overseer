@@ -7,12 +7,22 @@
 1. 작업 트리가 깨끗한 상태에서 `X.Y.Z`를 현재보다 높은 정식 버전으로 바꿔 `pnpm release:version X.Y.Z`를 실행합니다. 이 명령은 `package.json`과 Cargo 패키지·잠금 파일 버전을 맞춥니다. Tauri는 `package.json`을 참조합니다.
 2. `docs/releases/X.Y.Z.md`에 해당 버전의 변경점을 기록합니다. `git diff`, `pnpm check`, `cargo test --manifest-path src-tauri/Cargo.toml`로 버전과 변경 사항을 확인합니다.
 3. 버전 파일과 릴리즈 노트를 커밋하고 저장소의 절차에 따라 `origin/main`에 반영합니다. 원격 `main`에 포함된 버저닝 커밋에서 버전과 노트 파일을 다시 확인합니다.
-4. 확인한 커밋을 가리키는 새 태그를 생성해 푸시합니다. 아래 `X.Y.Z`를 해당 버전으로 바꾸고 버저닝 커밋을 체크아웃한 상태에서 실행합니다.
+4. 버저닝 커밋을 체크아웃하고 아래 `X.Y.Z`를 해당 버전으로 바꿉니다. 로컬 검증에서 만든 태그가 현재 커밋을 가리키면 그대로 푸시합니다. 태그가 없으면 새로 만들고, 다른 커밋을 가리키면 푸시를 중단합니다.
 
 ```sh
-version=X.Y.Z
-git tag "v$version" HEAD &&
-  git push origin "v$version"
+(
+  set -e
+  tag=vX.Y.Z
+  if git show-ref --verify --quiet "refs/tags/$tag"; then
+    if [ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]; then
+      echo "$tag 태그가 현재 커밋과 다릅니다." >&2
+      exit 1
+    fi
+  else
+    git tag "$tag" HEAD
+  fi
+  git push origin "refs/tags/$tag"
+)
 ```
 
 CI는 태그 이름, 코드 버전, 체크아웃한 커밋과 `origin/main`의 관계를 검사합니다. 기존 공개 버전과 태그를 유지하고 다음 배포에는 새 버전을 사용합니다. [버전 확인 구현](../../scripts/release.ts) · [버전별 릴리즈 노트](../releases)
