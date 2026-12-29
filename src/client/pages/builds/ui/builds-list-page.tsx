@@ -268,9 +268,10 @@ export function BuildsListPage({
     <section className="overseer-panel" id="builds">
       <header className="overseer-table-context">
         <FilterBar
+          aria-label="빌드 이력 필터"
           actions={
             <Button
-              disabled={!hasFilters}
+              disabled={!hasFilters && !draftName}
               onClick={() => {
                 setDraftName("");
                 setSearchParams(new URLSearchParams());

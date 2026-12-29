@@ -12,7 +12,7 @@ import type {
   UpdateRuntimeInstanceInput,
 } from "@contracts/contracts.ts";
 import { apiRequest, useOperationClient } from "@/shared/api";
-import { failedActionButtonProps } from "@/shared/ui/action-error";
+import { RowIconAction } from "@/shared/ui/row-icon-action";
 import { RuntimeInstanceActions } from "./runtime-instance-actions.tsx";
 import { runtimeInstanceDetailPath } from "@/shared/routes";
 
@@ -111,7 +111,9 @@ export function RuntimeInstancesSettings({
                 <Table.Head className="overseer-table-column-medium">인스턴스</Table.Head>
                 <Table.Head className="overseer-table-column-state">상태</Table.Head>
                 <Table.Head className="overseer-table-column-state">가상화</Table.Head>
-                <Table.Head className="overseer-table-column-medium">자원</Table.Head>
+                <Table.Head className="overseer-table-column-medium overseer-instance-resources">
+                  자원
+                </Table.Head>
                 <Table.Head className="overseer-actions-column">작업</Table.Head>
               </Table.Row>
             </Table.Header>
@@ -129,98 +131,86 @@ export function RuntimeInstancesSettings({
                   </EmptyState.Root>
                 </Table.StateRow>
               ) : (
-                snapshot.instances.map((instance) => (
-                  <Table.Row key={instance.name}>
-                    <Table.Cell>
-                      <a
-                        className="overseer-instance-link"
-                        href={runtimeInstanceDetailPath(instance.name)}
-                        onClick={(event) => followDetailLink(event, instance.name)}
-                      >
-                        <strong>{instance.name}</strong>
-                      </a>
-                      {instance.active ? (
-                        <span className="overseer-instance-meta">Docker Engine으로 사용 중</span>
-                      ) : null}
-                    </Table.Cell>
-                    <Table.Cell>{instance.status}</Table.Cell>
-                    <Table.Cell>
-                      {instance.configuration?.vmType.toUpperCase() ?? "-"} ·{" "}
-                      {instance.architecture}
-                    </Table.Cell>
-                    <Table.Cell>
-                      {instance.configuration
-                        ? `${instance.configuration.cpus} CPU · ${gibibytes(instance.configuration.memoryGiB)} · ${gibibytes(instance.configuration.diskGiB)}`
-                        : "-"}
-                    </Table.Cell>
-                    <Table.Cell>
-                      <div className="overseer-instance-actions">
-                        {!instance.prepared && instance.compatible ? (
-                          <Button
-                            aria-label={`${instance.name} Overseer 사용 준비`}
-                            disabled={busy || snapshot.selectionLocked}
-                            onClick={() => void onPrepare(instance.name).catch(() => undefined)}
-                            {...failedActionButtonProps(
-                              getActionErrorDescription(
+                snapshot.instances.map((instance) => {
+                  const resources = instance.configuration
+                    ? `${instance.configuration.cpus} CPU · ${gibibytes(instance.configuration.memoryGiB)} · ${gibibytes(instance.configuration.diskGiB)}`
+                    : "-";
+                  return (
+                    <Table.Row key={instance.name}>
+                      <Table.Cell>
+                        <a
+                          className="overseer-instance-link"
+                          href={runtimeInstanceDetailPath(instance.name)}
+                          onClick={(event) => followDetailLink(event, instance.name)}
+                        >
+                          <strong>{instance.name}</strong>
+                        </a>
+                        <span className="overseer-instance-meta overseer-instance-compact-resources">
+                          자원 · {resources}
+                        </span>
+                        {instance.active ? (
+                          <span className="overseer-instance-meta">Docker Engine으로 사용 중</span>
+                        ) : null}
+                      </Table.Cell>
+                      <Table.Cell>{instance.status}</Table.Cell>
+                      <Table.Cell>
+                        {instance.configuration?.vmType.toUpperCase() ?? "-"} ·{" "}
+                        {instance.architecture}
+                      </Table.Cell>
+                      <Table.Cell className="overseer-instance-resources">{resources}</Table.Cell>
+                      <Table.Cell>
+                        <div className="overseer-instance-actions">
+                          {!instance.prepared && instance.compatible ? (
+                            <RowIconAction
+                              label={`${instance.name} Overseer 사용 준비`}
+                              disabled={busy || snapshot.selectionLocked}
+                              onClick={() => void onPrepare(instance.name).catch(() => undefined)}
+                              errorDescriptionId={getActionErrorDescription(
                                 `runtime-instance-prepare-${instance.name}`,
-                              ),
-                            )}
-                            size="sm"
-                            type="button"
-                            variant="outline"
-                          >
-                            <Wrench aria-hidden="true" size={14} />
-                            준비
-                          </Button>
-                        ) : null}
-                        {instance.compatible ? (
-                          instance.status.toLowerCase() === "running" ? (
-                            <Button
-                              aria-label={`${instance.name} 인스턴스 중지`}
-                              disabled={busy}
-                              onClick={() => void onStop(instance.name).catch(() => undefined)}
-                              {...failedActionButtonProps(
-                                getActionErrorDescription(`runtime-instance-stop-${instance.name}`),
                               )}
-                              size="sm"
-                              type="button"
-                              variant="outline"
                             >
-                              <CircleStop aria-hidden="true" size={14} />
-                              중지
-                            </Button>
-                          ) : (
-                            <Button
-                              aria-label={`${instance.name} 인스턴스 시작`}
-                              disabled={busy}
-                              onClick={() => void onStart(instance.name).catch(() => undefined)}
-                              {...failedActionButtonProps(
-                                getActionErrorDescription(
+                              <Wrench aria-hidden="true" size={14} />
+                            </RowIconAction>
+                          ) : null}
+                          {instance.compatible ? (
+                            instance.status.toLowerCase() === "running" ? (
+                              <RowIconAction
+                                label={`${instance.name} 인스턴스 중지`}
+                                disabled={busy}
+                                onClick={() => void onStop(instance.name).catch(() => undefined)}
+                                errorDescriptionId={getActionErrorDescription(
+                                  `runtime-instance-stop-${instance.name}`,
+                                )}
+                              >
+                                <CircleStop aria-hidden="true" size={14} />
+                              </RowIconAction>
+                            ) : (
+                              <RowIconAction
+                                label={`${instance.name} 인스턴스 시작`}
+                                disabled={busy}
+                                onClick={() => void onStart(instance.name).catch(() => undefined)}
+                                errorDescriptionId={getActionErrorDescription(
                                   `runtime-instance-start-${instance.name}`,
-                                ),
-                              )}
-                              size="sm"
-                              type="button"
-                              variant="outline"
-                            >
-                              <Play aria-hidden="true" size={14} />
-                              시작
-                            </Button>
-                          )
-                        ) : null}
-                        <RuntimeInstanceActions
-                          busy={busy}
-                          instance={instance}
-                          onDelete={onDelete}
-                          onForceStop={onForceStop}
-                          onSelect={onSelect}
-                          onUpdate={onUpdate}
-                          selectionLocked={snapshot.selectionLocked}
-                        />
-                      </div>
-                    </Table.Cell>
-                  </Table.Row>
-                ))
+                                )}
+                              >
+                                <Play aria-hidden="true" size={14} />
+                              </RowIconAction>
+                            )
+                          ) : null}
+                          <RuntimeInstanceActions
+                            busy={busy}
+                            instance={instance}
+                            onDelete={onDelete}
+                            onForceStop={onForceStop}
+                            onSelect={onSelect}
+                            onUpdate={onUpdate}
+                            selectionLocked={snapshot.selectionLocked}
+                          />
+                        </div>
+                      </Table.Cell>
+                    </Table.Row>
+                  );
+                })
               )}
             </Table.Body>
           </Table.Root>

@@ -1,12 +1,10 @@
 import { Badge } from "@opnay/city-ds-react/badge";
-import { Button } from "@opnay/city-ds-react/button";
 import { DataTableRegion } from "@opnay/city-ds-react/data-table-region";
 import { EmptyState } from "@opnay/city-ds-react/empty-state";
 import { Skeleton } from "@opnay/city-ds-react/skeleton";
 import { Table } from "@opnay/city-ds-react/table";
-import { Tooltip } from "@opnay/city-ds-react/tooltip";
 import { FileText, Layers3, ListTree, Play, RotateCcw, Square } from "lucide-react";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense } from "react";
 import type {
   ComposeBuilderInput,
   ComposeProjectAction,
@@ -14,7 +12,7 @@ import type {
 } from "@contracts/contracts.ts";
 import { followLink } from "@/shared/lib/follow-link";
 import { composeProjectDetailPath } from "@/shared/routes";
-import { failedActionButtonProps } from "@/shared/ui/action-error";
+import { RowIconAction } from "@/shared/ui/row-icon-action";
 import {
   composeFileName,
   composeIsRunning,
@@ -27,45 +25,6 @@ const ComposeProjectActions = lazy(() =>
     default: module.ComposeProjectActions,
   })),
 );
-
-function IconAction({
-  children,
-  disabled,
-  errorDescriptionId,
-  label,
-  onClick,
-}: {
-  children: ReactNode;
-  disabled: boolean;
-  errorDescriptionId?: string;
-  label: string;
-  onClick(): void;
-}) {
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger
-        render={
-          <Button
-            {...failedActionButtonProps(errorDescriptionId)}
-            aria-label={label}
-            disabled={disabled}
-            iconOnly
-            onClick={onClick}
-            size="sm"
-            variant="ghost"
-          />
-        }
-      >
-        {children}
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Positioner side="top" sideOffset={6}>
-          <Tooltip.Popup>{label}</Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
 
 export function ComposePage({
   errorDescriptionFor,
@@ -204,34 +163,34 @@ export function ComposePage({
                     </Table.Cell>
                     <Table.Cell>
                       <div className="overseer-row-actions">
-                        <IconAction
+                        <RowIconAction
                           disabled={rowBusy}
                           label={`${project.name} 서비스 보기`}
                           onClick={() => onInspect(project)}
                         >
                           <ListTree aria-hidden="true" size={14} />
-                        </IconAction>
+                        </RowIconAction>
                         {running ? (
-                          <IconAction
+                          <RowIconAction
                             disabled={rowBusy}
                             errorDescriptionId={errorDescriptionFor(`compose-${project.name}-stop`)}
                             label={`${project.name} 중지`}
                             onClick={() => void onAction(project, "stop").catch(() => undefined)}
                           >
                             <Square aria-hidden="true" size={14} />
-                          </IconAction>
+                          </RowIconAction>
                         ) : (
-                          <IconAction
+                          <RowIconAction
                             disabled={rowBusy}
                             errorDescriptionId={errorDescriptionFor(`compose-${project.name}-up`)}
                             label={`${project.name} 실행`}
                             onClick={() => void onAction(project, "up").catch(() => undefined)}
                           >
                             <Play aria-hidden="true" size={14} />
-                          </IconAction>
+                          </RowIconAction>
                         )}
                         {running ? (
-                          <IconAction
+                          <RowIconAction
                             disabled={rowBusy}
                             errorDescriptionId={errorDescriptionFor(
                               `compose-${project.name}-restart`,
@@ -240,15 +199,15 @@ export function ComposePage({
                             onClick={() => void onAction(project, "restart").catch(() => undefined)}
                           >
                             <RotateCcw aria-hidden="true" size={14} />
-                          </IconAction>
+                          </RowIconAction>
                         ) : null}
-                        <IconAction
+                        <RowIconAction
                           disabled={rowBusy}
                           label={`${project.name} 로그 보기`}
                           onClick={() => onLogs(project)}
                         >
                           <FileText aria-hidden="true" size={14} />
-                        </IconAction>
+                        </RowIconAction>
                         <Suspense
                           fallback={<Skeleton className="overseer-loading-topbar-action" />}
                         >

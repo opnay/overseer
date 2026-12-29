@@ -168,7 +168,7 @@ export function ImageRepositoriesPage({
               <Table.Head className="overseer-table-column-wide">저장소 주소</Table.Head>
               <Table.Head>태그</Table.Head>
               <Table.Head>마지막 동기화</Table.Head>
-              <Table.Head aria-label="작업" />
+              <Table.Head className="overseer-actions-column">작업</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>

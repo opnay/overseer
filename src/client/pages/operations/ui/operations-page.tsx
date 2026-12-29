@@ -193,8 +193,14 @@ export function OperationsPage({
       <section className="overseer-panel" id="operations">
         <header className="overseer-operation-filter-region">
           <FilterBar
+            aria-label="작업 기록 필터"
             actions={
-              <Button disabled={!hasFilters} onClick={resetFilters} size="sm" variant="outline">
+              <Button
+                disabled={!hasFilters && !draftQuery}
+                onClick={resetFilters}
+                size="sm"
+                variant="outline"
+              >
                 <RotateCcw aria-hidden="true" size={14} />
                 필터 초기화
               </Button>
@@ -312,6 +318,17 @@ export function OperationsPage({
                     </Table.StateRow>
                   ) : (
                     operations.map((operation) => {
+                      const requestedAt = operationTime(operation.createdAt);
+                      const timestamp = (
+                        <time
+                          aria-label={requestedAt}
+                          className="overseer-operation-time"
+                          dateTime={operation.createdAt}
+                          title={requestedAt}
+                        >
+                          {operationListTime(operation.createdAt)}
+                        </time>
+                      );
                       const presentation = operationStatusPresentation[operation.status];
                       const showStep =
                         operation.status === "queued" ||
@@ -320,14 +337,7 @@ export function OperationsPage({
                       return (
                         <Table.Row key={operation.id}>
                           <Table.Cell className="overseer-operation-time-column">
-                            <time
-                              aria-label={operationTime(operation.createdAt)}
-                              className="overseer-operation-time"
-                              dateTime={operation.createdAt}
-                              title={operationTime(operation.createdAt)}
-                            >
-                              {operationListTime(operation.createdAt)}
-                            </time>
+                            {timestamp}
                           </Table.Cell>
                           <Table.Cell className="overseer-table-column-wide">
                             <div className="overseer-operation-summary">
@@ -336,6 +346,7 @@ export function OperationsPage({
                                 {operationResourceLabel[operation.target.resource]} ·{" "}
                                 {operation.target.name}
                               </span>
+                              <span className="overseer-operation-compact-time">{timestamp}</span>
                               {showStep ? (
                                 <span>
                                   {operation.step}
@@ -359,13 +370,13 @@ export function OperationsPage({
                               {operationElapsed(operation)}
                             </span>
                           </Table.Cell>
-                          <Table.Cell>
+                          <Table.Cell className="overseer-actions-column">
                             <div className="overseer-row-actions">
                               <Tooltip.Root>
                                 <Tooltip.Trigger
                                   render={
                                     <Button
-                                      aria-label="상세"
+                                      aria-label={`${operation.title} 상세 · ${operation.target.name} · ${requestedAt}`}
                                       iconOnly
                                       onClick={() => setSelectedId(operation.id)}
                                       size="sm"

@@ -1994,7 +1994,11 @@ describe("App", () => {
 
     await user.click(screen.getByRole("button", { name: "엔진" }));
     await user.click(screen.getByRole("link", { name: "인스턴스" }));
-    await user.click(await screen.findByRole("button", { name: "overseer 인스턴스 중지" }));
+    const stop = await screen.findByRole("button", { name: "overseer 인스턴스 중지" });
+    expect(stop).toHaveAttribute("data-city-icon-only");
+    await user.hover(stop);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("overseer 인스턴스 중지");
+    await user.click(stop);
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(
@@ -2759,7 +2763,9 @@ describe("App", () => {
     expect(failedStatus).toHaveAttribute("data-appearance", "subtle");
     expect(failedStatus).toHaveAttribute("data-city-size", "lg");
     expect(within(failedRow).queryByRole("button", { name: "재시도" })).not.toBeInTheDocument();
-    await user.click(within(failedRow).getByRole("button", { name: "상세" }));
+    await user.click(
+      within(failedRow).getByRole("button", { name: /실패 작업 상세 · app-data · / }),
+    );
     const detail = await screen.findByRole("dialog", { name: "실패 작업" });
     expect(detail).toHaveTextContent("포트 충돌");
     expect(detail).toHaveTextContent("docker output 0");
@@ -2873,6 +2879,9 @@ describe("App", () => {
     render(<App />);
 
     expect(await screen.findByText("전체 25개 · 1 / 2페이지")).toBeInTheDocument();
+    const filters = screen.getByRole("group", { name: "작업 기록 필터" });
+    const reset = within(filters).getByRole("button", { name: "필터 초기화" });
+    expect(reset).toBeDisabled();
     const operationSearch = screen.getByRole("searchbox", { name: "작업 검색" });
     const statusFilter = screen.getByRole("combobox", { name: "상태" });
     const resourceFilter = screen.getByRole("combobox", { name: "리소스" });
@@ -2881,6 +2890,9 @@ describe("App", () => {
     expect(resourceFilter.closest(".overseer-operation-select-filter")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "검색" })).toHaveAttribute("data-city-icon-only");
     expect(screen.queryByText("작업 검색")).not.toBeInTheDocument();
+    await user.type(operationSearch, "draft");
+    await user.click(reset);
+    expect(operationSearch).toHaveValue("");
     await user.click(screen.getByRole("button", { name: "2페이지" }));
     expect(await screen.findByText("작업 24")).toBeInTheDocument();
     expect(screen.getByText("전체 25개 · 2 / 2페이지")).toBeInTheDocument();
@@ -4778,6 +4790,14 @@ describe("App", () => {
     expect(
       containerTable.querySelectorAll("tbody tr:first-child .overseer-table-column-wide"),
     ).toHaveLength(1);
+    for (const action of ["설정", "로그 보기"]) {
+      const name = "remote-stack-web-1 " + action;
+      const button = within(containerTable).getByRole("button", { name });
+      expect(button).toHaveAttribute("data-city-icon-only");
+      await user.hover(button);
+      expect(await screen.findByRole("tooltip")).toHaveTextContent(name);
+      await user.unhover(button);
+    }
     expect(within(containerTable).getByText("nginx:alpine")).toBeInTheDocument();
     expect(within(containerTable).getByText("0123456789ab")).toHaveAttribute("title", containerId);
     expect(
