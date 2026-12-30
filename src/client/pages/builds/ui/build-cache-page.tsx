@@ -145,7 +145,11 @@ function CacheInventory({ cache, loading }: { cache: BuildCacheResponse; loading
       </section>
       <section className="overseer-panel" aria-label="캐시 목록" aria-busy={loading || undefined}>
         <div className="overseer-table-context">
-          <FilterBar density="compact" className="overseer-build-filters">
+          <FilterBar
+            aria-label="빌드 캐시 필터"
+            density="compact"
+            className="overseer-build-filters"
+          >
             <div className="overseer-build-search-filter">
               <SearchInput.Root size="sm" value={query} onValueChange={search}>
                 <SearchInput.Group>

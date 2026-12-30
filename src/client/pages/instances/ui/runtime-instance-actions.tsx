@@ -7,6 +7,7 @@ import { Dialog } from "@opnay/city-ds-react/dialog";
 import { Field } from "@opnay/city-ds-react/field";
 import { Input } from "@opnay/city-ds-react/input";
 import { Menu } from "@opnay/city-ds-react/menu";
+import { Tooltip } from "@opnay/city-ds-react/tooltip";
 import { Ellipsis, Save, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type {
@@ -139,20 +140,31 @@ export function RuntimeInstanceActions({
   return (
     <>
       <Menu.Root density="compact">
-        <Menu.Trigger
-          disabled={busy}
-          render={
-            <Button
-              aria-label={`${instance.name} 인스턴스 메뉴`}
-              iconOnly
-              size="sm"
-              type="button"
-              variant="ghost"
-            />
-          }
-        >
-          <Ellipsis aria-hidden="true" size={16} />
-        </Menu.Trigger>
+        <Tooltip.Root>
+          <Tooltip.Trigger
+            render={
+              <Menu.Trigger
+                disabled={busy}
+                render={
+                  <Button
+                    aria-label={`${instance.name} 인스턴스 메뉴`}
+                    iconOnly
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  />
+                }
+              >
+                <Ellipsis aria-hidden="true" size={16} />
+              </Menu.Trigger>
+            }
+          />
+          <Tooltip.Portal>
+            <Tooltip.Positioner side="top" sideOffset={6}>
+              <Tooltip.Popup>{instance.name} 인스턴스 메뉴</Tooltip.Popup>
+            </Tooltip.Positioner>
+          </Tooltip.Portal>
+        </Tooltip.Root>
         <Menu.Portal>
           <Menu.Positioner align="end" sideOffset={6}>
             <Menu.Popup>

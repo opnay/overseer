@@ -1,14 +1,12 @@
 import { Badge } from "@opnay/city-ds-react/badge";
-import { Button } from "@opnay/city-ds-react/button";
 import { DataTableRegion } from "@opnay/city-ds-react/data-table-region";
 import { EmptyState } from "@opnay/city-ds-react/empty-state";
 import { Table } from "@opnay/city-ds-react/table";
-import { Tooltip } from "@opnay/city-ds-react/tooltip";
 import { Box, FileText, Play, RotateCcw, Settings2, Square, Trash2 } from "lucide-react";
 import type { ContainerSummary } from "@contracts/contracts.ts";
 import { followLink } from "@/shared/lib/follow-link";
 import { containerDetailPath } from "@/shared/routes";
-import { failedActionButtonProps } from "@/shared/ui/action-error";
+import { RowIconAction } from "@/shared/ui/row-icon-action";
 import { ConfirmAction } from "@/shared/ui/confirm-action";
 
 const lifecycleActions = {
@@ -50,7 +48,7 @@ export function ContainersPage({
           <Table.Row>
             <Table.Head className="overseer-table-column-wide">이름</Table.Head>
             <Table.Head>상태</Table.Head>
-            <Table.Head>포트</Table.Head>
+            <Table.Head className="overseer-container-ports">포트</Table.Head>
             <Table.Head className="overseer-actions-column">작업</Table.Head>
           </Table.Row>
         </Table.Header>
@@ -102,6 +100,11 @@ export function ContainersPage({
                         ) : null}
                         <code title={container.id}>{container.id.slice(0, 12)}</code>
                       </div>
+                      {container.ports ? (
+                        <code className="overseer-container-compact-ports">
+                          포트 · {container.ports}
+                        </code>
+                      ) : null}
                     </div>
                   </Table.Cell>
                   <Table.Cell>
@@ -115,61 +118,39 @@ export function ContainersPage({
                       <span>{container.status}</span>
                     </span>
                   </Table.Cell>
-                  <Table.Cell>
+                  <Table.Cell className="overseer-container-ports">
                     <code>{container.ports || "—"}</code>
                   </Table.Cell>
                   <Table.Cell>
                     <div className="overseer-row-actions">
-                      <Button
-                        aria-label={`${container.name} 설정`}
+                      <RowIconAction
+                        label={`${container.name} 설정`}
                         disabled={rowBusy}
-                        iconOnly
                         onClick={() => onEdit(container)}
-                        size="sm"
-                        variant="ghost"
                       >
                         <Settings2 aria-hidden="true" size={14} />
-                      </Button>
+                      </RowIconAction>
                       {actions.map((action) => {
                         const { label, Icon } = lifecycleActions[action];
-                        const accessibleName = `${container.name} ${label}`;
                         return (
-                          <Tooltip.Root key={action}>
-                            <Tooltip.Trigger
-                              render={
-                                <Button
-                                  {...failedActionButtonProps(
-                                    errorDescriptionFor(`${container.id}-${action}`),
-                                  )}
-                                  aria-label={accessibleName}
-                                  disabled={rowBusy}
-                                  iconOnly
-                                  onClick={() => onAction(container, action)}
-                                  size="sm"
-                                  variant="ghost"
-                                />
-                              }
-                            >
-                              <Icon aria-hidden="true" size={14} />
-                            </Tooltip.Trigger>
-                            <Tooltip.Portal>
-                              <Tooltip.Positioner side="top" sideOffset={6}>
-                                <Tooltip.Popup>{accessibleName}</Tooltip.Popup>
-                              </Tooltip.Positioner>
-                            </Tooltip.Portal>
-                          </Tooltip.Root>
+                          <RowIconAction
+                            key={action}
+                            label={`${container.name} ${label}`}
+                            disabled={rowBusy}
+                            errorDescriptionId={errorDescriptionFor(`${container.id}-${action}`)}
+                            onClick={() => onAction(container, action)}
+                          >
+                            <Icon aria-hidden="true" size={14} />
+                          </RowIconAction>
                         );
                       })}
-                      <Button
-                        aria-label={`${container.name} 로그 보기`}
+                      <RowIconAction
+                        label={`${container.name} 로그 보기`}
                         disabled={rowBusy}
-                        iconOnly
                         onClick={() => onLogs(container)}
-                        size="sm"
-                        variant="ghost"
                       >
                         <FileText aria-hidden="true" size={14} />
-                      </Button>
+                      </RowIconAction>
                       <ConfirmAction
                         actionLabel="컨테이너 삭제"
                         ariaLabel={`${container.name} 컨테이너 삭제`}
